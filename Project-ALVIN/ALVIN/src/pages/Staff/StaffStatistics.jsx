@@ -2493,7 +2493,9 @@ export default function StaffStatistics() {
                             PERFORMANCE GRADE
                           </p>
                           <p className="font-Geist text-4xl font-black text-[#862334] leading-none">
-                            {selectedStudent.latestScore != null ? `${Number(selectedStudent.latestScore).toFixed(1)}%` : selectedStudent.grade || "N/A"}
+                            {selectedAttempt
+                              ? `${Number(selectedAttempt.score).toFixed(1)}%`
+                              : selectedStudent.latestScore != null ? `${Number(selectedStudent.latestScore).toFixed(1)}%` : selectedStudent.grade || "N/A"}
                           </p>
                         </div>
 
