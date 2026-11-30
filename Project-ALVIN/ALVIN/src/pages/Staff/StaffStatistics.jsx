@@ -96,11 +96,81 @@ function CountUpNumber({ value, duration = 1000, prefix = "", suffix = "" }) {
 // ----------------------------------------------------------------------
 // 1. STUDENT LINE CHART COMPONENT (Historical Growth Trend)
 // ----------------------------------------------------------------------
-function StudentLineChart({ data = [], expanded = false, onToggleExpand }) {
+function StudentLineChart({ data = [], expanded = false, onToggleExpand, studentId, request }) {
   // Attempts can share the same date, which breaks Recharts hover matching.
   // Give every point a unique index to use as the X key.
   const safeData = (Array.isArray(data) ? data : []).map((d, i) => ({ ...d, idx: i }));
   const latestScore = safeData.length > 0 ? (safeData[safeData.length - 1]?.score ?? 0) : 0;
+
+  // Clicking a circle on the graph selects that attempt and shows its stats below.
+  const [selectedIdx, setSelectedIdx] = useState(null);
+  const selected = selectedIdx !== null ? safeData[selectedIdx] ?? null : null;
+
+  // AI summary for the selected attempt, fetched on click and cached per session.
+  const requestRef = useRef(request);
+  requestRef.current = request;
+  const summaryCache = useRef({});
+  const [aiSummary, setAiSummary] = useState({ status: "idle", text: "" });
+  const selectedSessionId = selected?.sessionId ?? null;
+
+  useEffect(() => {
+    if (!selectedSessionId || !studentId || !requestRef.current) {
+      setAiSummary({ status: "idle", text: "" });
+      return undefined;
+    }
+    const cached = summaryCache.current[selectedSessionId];
+    if (cached) {
+      setAiSummary({ status: "done", text: cached });
+      return undefined;
+    }
+    let alive = true;
+    setAiSummary({ status: "loading", text: "" });
+    requestRef.current(`/api/staff/students/${studentId}/attempts/${selectedSessionId}/summary`)
+      .then((res) => {
+        if (!alive) return;
+        const text = res?.summary || "";
+        summaryCache.current[selectedSessionId] = text;
+        setAiSummary({ status: "done", text });
+      })
+      .catch(() => {
+        if (alive) setAiSummary({ status: "error", text: "" });
+      });
+    return () => {
+      alive = false;
+    };
+  }, [selectedSessionId, studentId]);
+
+  const renderDot = (isActiveDot) => (props) => {
+    const { cx, cy, payload, index } = props;
+    if (cx == null || cy == null) return null;
+    const i = payload?.idx ?? index;
+    const isSelected = i === selectedIdx;
+    const filled = isActiveDot || isSelected;
+    return (
+      <g
+        key={`dot-${isActiveDot ? "a" : "n"}-${i}`}
+        style={{ cursor: "pointer" }}
+        onClick={(e) => {
+          e.stopPropagation();
+          setSelectedIdx((prev) => (prev === i ? null : i));
+        }}
+      >
+        {/* Larger invisible hit area so the circle is easy to click */}
+        <circle cx={cx} cy={cy} r={14} fill="transparent" />
+        {isSelected && (
+          <circle cx={cx} cy={cy} r={10} fill="none" stroke="#862334" strokeOpacity={0.3} strokeWidth={2} />
+        )}
+        <circle
+          cx={cx}
+          cy={cy}
+          r={filled ? 6 : 4}
+          fill={filled ? "#862334" : "#FFFFFF"}
+          stroke={filled ? "#FFFFFF" : "#862334"}
+          strokeWidth={2}
+        />
+      </g>
+    );
+  };
 
   return (
     <div className="flex flex-col justify-between h-full min-h-[340px] w-full min-w-0">
@@ -164,8 +234,8 @@ function StudentLineChart({ data = [], expanded = false, onToggleExpand }) {
                 stroke="#862334"
                 strokeWidth={2.5}
                 fill="url(#studentLineGrad)"
-                dot={{ r: 4, fill: "#FFFFFF", stroke: "#862334", strokeWidth: 2 }}
-                activeDot={{ r: 6, fill: "#862334", stroke: "#FFFFFF", strokeWidth: 2 }}
+                dot={renderDot(false)}
+                activeDot={renderDot(true)}
               />
             </AreaChart>
           </ResponsiveContainer>
@@ -177,6 +247,103 @@ function StudentLineChart({ data = [], expanded = false, onToggleExpand }) {
           </div>
         )}
       </div>
+
+      {safeData.length > 0 && !selected && (
+        <p className="no-print mt-3 text-xs text-gray-400 font-Inter">
+          Click a circle on the graph to see that attempt&apos;s stats.
+        </p>
+      )}
+
+      {selected && (
+        <div className="mt-3 rounded-xl border border-[#862334]/15 bg-white p-4 font-Inter shadow-2xs">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wider text-gray-400">
+                {selected.generatedAt
+                  ? new Date(selected.generatedAt).toLocaleString("en-US", {
+                      month: "short", day: "numeric", year: "numeric",
+                      hour: "numeric", minute: "2-digit", hour12: true,
+                    })
+                  : selected.date || "Date"}
+              </p>
+              <p className="mt-0.5 text-sm font-bold text-gray-900 font-Geist">
+                Attempt {selected.attempt ?? selected.idx + 1} of {safeData.length}
+                {selected.targetRole ? ` · ${selected.targetRole}` : ""}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSelectedIdx(null)}
+              className="no-print text-gray-400 hover:text-gray-700 cursor-pointer"
+              aria-label="Close attempt details"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="mt-3 flex flex-wrap items-end gap-x-8 gap-y-2">
+            <div>
+              <p className="text-xs text-gray-500">Overall Score</p>
+              <p className="text-2xl font-bold text-[#862334] font-Geist">
+                {Number(selected.score).toFixed(1)}%
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-gray-500">Change vs. previous attempt</p>
+              <p
+                className={`text-lg font-bold font-Geist ${
+                  selected.change == null
+                    ? "text-gray-400"
+                    : selected.change >= 0
+                    ? "text-emerald-600"
+                    : "text-rose-600"
+                }`}
+              >
+                {selected.change == null
+                  ? "First attempt"
+                  : `${selected.change > 0 ? "+" : ""}${Number(selected.change).toFixed(1)} pts`}
+              </p>
+            </div>
+          </div>
+
+          {selectedSessionId && (
+            <div className="mt-4 rounded-lg bg-[#FDFBF7] border border-[#EAE5D9] p-3">
+              <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#862334]">
+                <Sparkles className="w-3.5 h-3.5" />
+                AI Summary
+              </div>
+              <p className="mt-1.5 text-sm leading-relaxed text-gray-700">
+                {aiSummary.status === "loading"
+                  ? "Generating summary for this attempt…"
+                  : aiSummary.status === "error"
+                  ? "AI summary is unavailable right now."
+                  : aiSummary.text}
+              </p>
+            </div>
+          )}
+
+          {selected.categories?.length > 0 && (
+            <div className="mt-4 space-y-2.5">
+              {selected.categories.map((cat) => (
+                <div key={cat.subject}>
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-medium text-gray-700">{cat.subject}</span>
+                    <span className="font-bold text-gray-900 font-Geist">
+                      {Number(cat.score).toFixed(0)}%
+                    </span>
+                  </div>
+                  <div className="mt-1 h-1.5 w-full rounded-full bg-gray-100">
+                    <div
+                      className="h-1.5 rounded-full bg-[#862334]"
+                      style={{ width: `${Math.min(100, Math.max(0, cat.score))}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="pt-3 border-t border-gray-100 flex items-center justify-between font-Inter">
         <span className="text-sm text-gray-500 font-normal">
@@ -753,6 +920,14 @@ export default function StaffStatistics() {
             ? r.lineData.map((item) => ({
                 date: item.date || item.name || "",
                 score: item.score ?? item.Grade ?? 0,
+                attempt: item.attempt ?? null,
+                generatedAt: item.generated_at ?? null,
+                targetRole: item.target_role ?? null,
+                sessionId: item.session_id ?? null,
+                change: item.change ?? null,
+                categories: Array.isArray(item.categories)
+                  ? item.categories.map((cat) => ({ subject: cat.subject || "", score: cat.score ?? 0 }))
+                  : [],
               }))
             : [];
 
@@ -2496,6 +2671,8 @@ export default function StaffStatistics() {
                     </div>
                     <StudentLineChart
                       data={selectedStudent.lineData || []}
+                      studentId={selectedStudent.id}
+                      request={staffRequest}
                       expanded={isStudentChartExpanded}
                       onToggleExpand={() => setIsStudentChartExpanded((v) => !v)}
                     />
