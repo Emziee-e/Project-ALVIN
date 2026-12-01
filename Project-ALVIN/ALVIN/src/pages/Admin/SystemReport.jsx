@@ -13,6 +13,8 @@ import {
   Download,
   Sparkles,
   RefreshCw,
+  Maximize2,
+  Minimize2,
 } from "lucide-react";
 import {
   PieChart,
@@ -240,7 +242,7 @@ function CountUpNumber({ value, duration = 1000, prefix = "", suffix = "", decim
 }
 
 // 1. Interview Volume Area Chart
-function InterviewVolumeAreaChart({ data = [], reportType, selectedIdx = null, onSelect }) {
+function InterviewVolumeAreaChart({ data = [], reportType, selectedIdx = null, onSelect, expanded = false }) {
   const chartData = useMemo(() => data.map((item, idx) => ({ ...item, idx })), [data]);
 
   // Same dot styling as before; clicking a dot reports which point was chosen.
@@ -272,7 +274,8 @@ function InterviewVolumeAreaChart({ data = [], reportType, selectedIdx = null, o
   };
 
   return (
-    <div className="w-full h-[320px]">
+    <div className={`${expanded ? "h-[480px]" : "h-[320px]"} w-full min-w-0 overflow-x-auto overflow-y-hidden transition-all duration-300`}>
+      <div style={{ minWidth: expanded ? chartData.length * 80 : undefined, height: "100%" }}>
       <ResponsiveContainer width="100%" height="100%">
         <AreaChart data={chartData} margin={{ top: 20, right: 10, left: -25, bottom: 0 }}>
           <defs>
@@ -290,7 +293,7 @@ function InterviewVolumeAreaChart({ data = [], reportType, selectedIdx = null, o
             tickLine={false}
             tick={{ fill: "#64748B", fontSize: reportType === "Weekly" ? 11 : 10, fontWeight: 600 }}
             dy={8}
-            interval={reportType === "Weekly" ? 0 : "preserveStartEnd"}
+            interval={expanded || reportType === "Weekly" ? 0 : "preserveStartEnd"}
             minTickGap={16}
           />
           <YAxis
@@ -324,14 +327,13 @@ function InterviewVolumeAreaChart({ data = [], reportType, selectedIdx = null, o
           />
         </AreaChart>
       </ResponsiveContainer>
+      </div>
     </div>
   );
 }
 
 // 2. Active Users Donut Gauge Chart
 function RadialDonutUsersChart({ segments = [], total, reportType }) {
-  // Fade the center label while a segment is hovered so the tooltip never overlaps it.
-  const [isHovering, setIsHovering] = useState(false);
   const data = useMemo(
     () =>
       segments.map((segment, index) => ({
@@ -348,6 +350,7 @@ function RadialDonutUsersChart({ segments = [], total, reportType }) {
   return (
     <div className="w-full h-[320px] grid grid-cols-1 md:grid-cols-2 items-center">
       <div className="w-full h-[260px] relative flex items-center justify-center">
+        <div className="relative z-10 w-full h-full">
         <ResponsiveContainer width="100%" height="100%">
           <PieChart>
             <Pie
@@ -356,8 +359,6 @@ function RadialDonutUsersChart({ segments = [], total, reportType }) {
               outerRadius={96}
               paddingAngle={4}
               dataKey="value"
-              onMouseEnter={() => setIsHovering(true)}
-              onMouseLeave={() => setIsHovering(false)}
             >
               {chartData.map((entry, index) => (
                 <Cell key={`cell-${index}`} fill={entry.color} cornerRadius={6} />
@@ -380,12 +381,10 @@ function RadialDonutUsersChart({ segments = [], total, reportType }) {
             )}
           </PieChart>
         </ResponsiveContainer>
+        </div>
 
-        <div
-          className={`absolute flex flex-col items-center justify-center text-center pointer-events-none transition-opacity duration-150 ${
-            isHovering ? "opacity-0" : "opacity-100"
-          }`}
-        >
+        {/* Center label sits behind the chart layer (z-0) so the tooltip draws in front of it */}
+        <div className="absolute z-0 flex flex-col items-center justify-center text-center pointer-events-none">
           <span className="text-2xl font-black text-slate-900 font-Geist tracking-tight">
             <CountUpNumber value={totalUsers} duration={800} />
           </span>
@@ -422,6 +421,7 @@ export default function SystemReport() {
   // Index of the point clicked on the Interview Volume graph; null = whole report.
   const [selectedPointIdx, setSelectedPointIdx] = useState(null);
   const [userTrendType, setUserTrendType] = useState("Weekly");
+  const [isVolumeExpanded, setIsVolumeExpanded] = useState(false);
 
   // Live report data (served by GET /api/admin/reports, computed from the database)
   const [report, setReport] = useState(null);
@@ -1351,13 +1351,24 @@ export default function SystemReport() {
                         {interviewReportType} Interview Volume
                       </h3>
                     </div>
-                    <MaroonDropdown
-                      value={interviewReportType}
-                      onChange={(value) => {
-                        setInterviewReportType(value);
-                        setSelectedPointIdx(null);
-                      }}
-                    />
+                    <div className="flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setIsVolumeExpanded((v) => !v)}
+                        disabled={!volumeData?.length}
+                        className="flex items-center gap-2 bg-[#862334] text-white rounded-xl px-3.5 py-1.5 text-xs font-bold font-Inter tracking-wider hover:bg-[#6d1c2a] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                      >
+                        {isVolumeExpanded ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+                        {isVolumeExpanded ? "Unexpand" : "Expand"}
+                      </button>
+                      <MaroonDropdown
+                        value={interviewReportType}
+                        onChange={(value) => {
+                          setInterviewReportType(value);
+                          setSelectedPointIdx(null);
+                        }}
+                      />
+                    </div>
                   </div>
                   <div className="p-6" ref={volumeChartRef}>
                     <InterviewVolumeAreaChart
@@ -1365,6 +1376,7 @@ export default function SystemReport() {
                       reportType={interviewReportType}
                       selectedIdx={selectedPointIdx}
                       onSelect={setSelectedPointIdx}
+                      expanded={isVolumeExpanded}
                     />
                   </div>
                 </div>
