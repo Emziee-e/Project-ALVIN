@@ -1343,7 +1343,17 @@ export default function StaffStatistics() {
     ? selectedAttempt.categories || []
     : selectedStudent?.latestRadarData || selectedStudent?.radarData || [];
 
+  // Lets the AI say "attempt 3 of 5" instead of calling the clicked attempt the latest one.
+  const attemptInfo = selectedAttempt
+    ? {
+        attempt_number: attemptIdx + 1,
+        total_attempts: attemptLine.length,
+        attempt_date: String(selectedAttempt.date ?? "").slice(0, 40),
+      }
+    : {};
+
   const studentGrowthBody = {
+    ...attemptInfo,
     // When an attempt is clicked, the analysis covers the history up to that attempt.
     points: (selectedAttempt ? attemptLine.slice(0, attemptIdx + 1) : attemptLine)
       .slice(-200)
@@ -1351,6 +1361,7 @@ export default function StaffStatistics() {
   };
 
   const studentSkillsBody = {
+    ...attemptInfo,
     skills: skillsData
       .slice(0, 30)
       .map((s) => ({ name: String(s.subject ?? "").slice(0, 60), score: clampScore(s.score) })),

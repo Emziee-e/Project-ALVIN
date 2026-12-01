@@ -240,11 +240,41 @@ function CountUpNumber({ value, duration = 1000, prefix = "", suffix = "", decim
 }
 
 // 1. Interview Volume Area Chart
-function InterviewVolumeAreaChart({ data = [], reportType }) {
+function InterviewVolumeAreaChart({ data = [], reportType, selectedIdx = null, onSelect }) {
+  const chartData = useMemo(() => data.map((item, idx) => ({ ...item, idx })), [data]);
+
+  // Same dot styling as before; clicking a dot reports which point was chosen.
+  const renderDot = (isActiveDot) => (props) => {
+    const { cx, cy, payload, index } = props;
+    if (cx == null || cy == null) return null;
+    const i = payload?.idx ?? index;
+    const filled = isActiveDot || i === selectedIdx;
+    return (
+      <g
+        key={`dot-${isActiveDot ? "a" : "n"}-${i}`}
+        style={{ cursor: "pointer" }}
+        onClick={(e) => {
+          e.stopPropagation();
+          onSelect?.(i === selectedIdx ? null : i);
+        }}
+      >
+        <circle cx={cx} cy={cy} r={14} fill="transparent" />
+        <circle
+          cx={cx}
+          cy={cy}
+          r={filled ? 6 : 3.5}
+          fill={filled ? "#FFB003" : "#862334"}
+          stroke={filled ? "#862334" : "#FFFFFF"}
+          strokeWidth={2}
+        />
+      </g>
+    );
+  };
+
   return (
     <div className="w-full h-[320px]">
       <ResponsiveContainer width="100%" height="100%">
-        <AreaChart data={data} margin={{ top: 20, right: 10, left: -25, bottom: 0 }}>
+        <AreaChart data={chartData} margin={{ top: 20, right: 10, left: -25, bottom: 0 }}>
           <defs>
             <linearGradient id="interviewGrad" x1="0" y1="0" x2="0" y2="1">
               <stop offset="5%" stopColor="#862334" stopOpacity={0.25} />
@@ -288,8 +318,8 @@ function InterviewVolumeAreaChart({ data = [], reportType }) {
             dataKey="volume"
             stroke="#862334"
             strokeWidth={2.5}
-            dot={{ r: 3.5, fill: "#862334", stroke: "#FFFFFF", strokeWidth: 2 }}
-            activeDot={{ r: 6, fill: "#FFB003", stroke: "#862334", strokeWidth: 2 }}
+            dot={renderDot(false)}
+            activeDot={renderDot(true)}
             fill="url(#interviewGrad)"
           />
         </AreaChart>
@@ -338,7 +368,7 @@ function RadialDonutUsersChart({ segments = [], total, reportType }) {
                   color: "#FFF",
                 }}
                 itemStyle={{ color: "#FFB003", fontWeight: "bold" }}
-                formatter={(val, name) => [`${val} Users`, name]}
+                formatter={(val, name) => [`${val} Students`, name]}
               />
             )}
           </PieChart>
@@ -349,7 +379,7 @@ function RadialDonutUsersChart({ segments = [], total, reportType }) {
             <CountUpNumber value={totalUsers} duration={800} />
           </span>
           <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
-            {reportType} Users
+            Interviewed ({reportType})
           </span>
         </div>
       </div>
@@ -375,6 +405,8 @@ export default function SystemReport() {
   const [activeNav, setActiveNav] = useState("reports");
   const [navAnimKey, setNavAnimKey] = useState(0);
   const [interviewReportType, setInterviewReportType] = useState("Weekly");
+  // Index of the point clicked on the Interview Volume graph; null = whole report.
+  const [selectedPointIdx, setSelectedPointIdx] = useState(null);
   const [userTrendType, setUserTrendType] = useState("Weekly");
 
   // Live report data (served by GET /api/admin/reports, computed from the database)
@@ -525,6 +557,18 @@ export default function SystemReport() {
   const summary = report?.summary;
   const volumeData = report?.interview_volume?.[interviewReportType.toLowerCase()] ?? [];
 
+  // Stats for the clicked point (cards, donut and AI analysis follow it).
+  const selectedPoint = selectedPointIdx !== null ? volumeData[selectedPointIdx] ?? null : null;
+  const periodLabel = selectedPoint ? selectedPoint.period_label || selectedPoint.label : "";
+  const viewSummary = selectedPoint
+    ? {
+        ...summary,
+        total_interviews: selectedPoint.volume ?? 0,
+        average_performance: selectedPoint.average_performance ?? null,
+        daily_users: selectedPoint.interviewed_users ?? 0,
+      }
+    : summary;
+
   // Supports Daily, Weekly, and Monthly user activity in the right-side donut chart
   const donut = useMemo(() => {
     const key = userTrendType.toLowerCase();
@@ -542,6 +586,18 @@ export default function SystemReport() {
   }, [report, userTrendType, summary]);
 
   const hasAiData = (summary?.total_interviews ?? 0) > 0 || (summary?.active_users ?? 0) > 0;
+
+  const viewDonut = useMemo(() => {
+    if (!selectedPoint) return donut;
+    const interviewed = selectedPoint.interviewed_users ?? 0;
+    return {
+      total: interviewed,
+      segments: [
+        { name: "Interviewed", value: interviewed },
+        { name: "Not Interviewed", value: Math.max((summary?.active_users ?? 0) - interviewed, 0) },
+      ],
+    };
+  }, [donut, selectedPoint, summary]);
 
   // Asks the backend AI for a plain-language reading of the whole report.
   const generateAiAnalysis = useCallback(async (reportData) => {
@@ -571,6 +627,70 @@ export default function SystemReport() {
       return "";
     }
   }, []);
+
+  // AI analysis for the clicked point. Kept separate from the whole-report analysis
+  // (which the PDF export uses) and cached per period so re-clicking is instant.
+  const [periodAnalysis, setPeriodAnalysis] = useState({ status: "idle", text: "", error: "" });
+  const periodCacheRef = useRef({});
+  const periodReqRef = useRef(0);
+
+  const generatePeriodAnalysis = useCallback(async (reportData, point, type, force = false) => {
+    const key = `${type}|${point.label}|${point.volume}|${point.average_performance}|${point.interviewed_users}`;
+    const requestId = ++periodReqRef.current;
+    if (!force && periodCacheRef.current[key]) {
+      setPeriodAnalysis({ status: "done", text: periodCacheRef.current[key], error: "" });
+      return;
+    }
+    setPeriodAnalysis((prev) => ({ ...prev, status: "loading", error: "" }));
+    try {
+      const res = await adminRequest("/api/admin/reports/ai-analysis", {
+        method: "POST",
+        body: JSON.stringify({
+          chart: "system_report",
+          summary: reportData.summary,
+          interview_volume: reportData.interview_volume,
+          user_activity: reportData.user_activity,
+          selected_period: {
+            view: type,
+            label: point.period_label || point.label,
+            interviews: point.volume ?? 0,
+            average_performance: point.average_performance ?? null,
+            students_interviewed: point.interviewed_users ?? 0,
+          },
+        }),
+      });
+      const text = res.analysis || "";
+      periodCacheRef.current[key] = text;
+      if (isMountedRef.current && requestId === periodReqRef.current) {
+        setPeriodAnalysis({ status: "done", text, error: "" });
+      }
+    } catch (error) {
+      console.warn("AI analysis unavailable:", error);
+      if (isMountedRef.current && requestId === periodReqRef.current) {
+        setPeriodAnalysis({
+          status: "error",
+          text: "",
+          error: error.message || "AI analysis is unavailable right now.",
+        });
+      }
+    }
+  }, []);
+
+  const selectedPointKey = selectedPoint
+    ? `${interviewReportType}|${selectedPoint.label}|${selectedPoint.volume}|${selectedPoint.average_performance}|${selectedPoint.interviewed_users}`
+    : null;
+  useEffect(() => {
+    if (!selectedPoint || !report || !hasAiData) {
+      periodReqRef.current++;
+      setPeriodAnalysis({ status: "idle", text: "", error: "" });
+      return;
+    }
+    generatePeriodAnalysis(report, selectedPoint, interviewReportType);
+    // Re-run only when the clicked period (or its numbers) change, not on every live refresh.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedPointKey]);
+
+  const shownAnalysis = selectedPoint ? periodAnalysis : aiAnalysis;
 
   // Generate once when the data first arrives. Live refreshes do not re-run it
   // (that would call the AI on every update); use the Regenerate button instead.
@@ -770,7 +890,7 @@ export default function SystemReport() {
           tag: "Metric 03",
           label: "Active Users",
           value: fmt(summary?.active_users ?? 0),
-          note: `${fmt(summary?.daily_users ?? 0)} active today, last 30 days`,
+          note: `Active accounts - ${fmt(summary?.daily_users ?? 0)} interviewed today, ${fmt(summary?.deactivated_users ?? 0)} deactivated`,
         },
       ];
       const cardGap = 4;
@@ -815,10 +935,10 @@ export default function SystemReport() {
         `Interview sessions per period (${interviewReportType.toLowerCase()} view).`
       );
       chartCard(
-        `${userTrendType} Users`,
-        `Total: ${fmt(donut?.total ?? 0)} users`,
+        `${userTrendType} Student Activity`,
+        `Total: ${fmt(donut?.total ?? 0)} students interviewed`,
         donutCanvas,
-        `User activity breakdown (${userTrendType.toLowerCase()} view).`
+        `Active students who completed an interview (${userTrendType.toLowerCase()} view).`
       );
 
       // ---- AI analysis (styled like the "AI Coach Feedback" blocks) ----
@@ -1118,7 +1238,7 @@ export default function SystemReport() {
                         ) : !report ? (
                           "—"
                         ) : (
-                          <CountUpNumber value={summary?.total_interviews ?? 0} />
+                          <CountUpNumber value={viewSummary?.total_interviews ?? 0} />
                         )}
                       </h3>
                     </div>
@@ -1127,7 +1247,7 @@ export default function SystemReport() {
                     </div>
                   </div>
                   <div className="flex items-center gap-1.5 text-xs font-semibold mt-3 font-Inter">
-                    <span className="text-emerald-600 font-semibold">All-Time</span>
+                    <span className="text-emerald-600 font-semibold">{selectedPoint ? periodLabel : "All-Time"}</span>
                     <span className="text-gray-500 font-semibold tracking-wider text-xs">
                       Completed Sessions
                     </span>
@@ -1147,13 +1267,13 @@ export default function SystemReport() {
                       <h3 className="text-3xl font-bold font-Geist text-[#862334] mt-2 tracking-tight">
                         {!report && isLoadingReport ? (
                           "…"
-                        ) : summary?.average_performance == null ? (
+                        ) : viewSummary?.average_performance == null ? (
                           "—"
                         ) : (
                           <CountUpNumber
-                            value={summary.average_performance}
+                            value={viewSummary.average_performance}
                             suffix="%"
-                            decimals={Number.isInteger(summary.average_performance) ? 0 : 1}
+                            decimals={Number.isInteger(viewSummary.average_performance) ? 0 : 1}
                           />
                         )}
                       </h3>
@@ -1195,7 +1315,7 @@ export default function SystemReport() {
                   </div>
                   <div className="flex items-center gap-1.5 text-gray-500 text-xs font-semibold tracking-wider mt-3 font-Inter">
                     <span>
-                      <span className="text-emerald-600">{summary?.daily_users ?? 0}</span> Active Today • Last 30 Days
+                      <span className="text-emerald-600">{viewSummary?.daily_users ?? 0}</span> Interviewed {selectedPoint ? periodLabel : "Today"} • {summary?.deactivated_users ?? 0} Deactivated
                     </span>
                   </div>
                 </div>
@@ -1219,11 +1339,19 @@ export default function SystemReport() {
                     </div>
                     <MaroonDropdown
                       value={interviewReportType}
-                      onChange={setInterviewReportType}
+                      onChange={(value) => {
+                        setInterviewReportType(value);
+                        setSelectedPointIdx(null);
+                      }}
                     />
                   </div>
                   <div className="p-6" ref={volumeChartRef}>
-                    <InterviewVolumeAreaChart data={volumeData} reportType={interviewReportType} />
+                    <InterviewVolumeAreaChart
+                      data={volumeData}
+                      reportType={interviewReportType}
+                      selectedIdx={selectedPointIdx}
+                      onSelect={setSelectedPointIdx}
+                    />
                   </div>
                 </div>
 
@@ -1236,7 +1364,7 @@ export default function SystemReport() {
                     <div className="flex items-center gap-2">
                       <span className="w-2.5 h-2.5 rounded-full bg-[#FFB003]" />
                       <h3 className="text-base font-bold font-[Geist,Inter] text-slate-900 tracking-tight">
-                        {userTrendType} Users
+                        {userTrendType} Student Activity
                       </h3>
                     </div>
                     <MaroonDropdown
@@ -1246,9 +1374,9 @@ export default function SystemReport() {
                   </div>
                   <div className="p-6" ref={donutChartRef}>
                     <RadialDonutUsersChart
-                      segments={donut?.segments}
-                      total={donut?.total}
-                      reportType={userTrendType}
+                      segments={viewDonut?.segments}
+                      total={viewDonut?.total}
+                      reportType={selectedPoint ? periodLabel : userTrendType}
                     />
                   </div>
                 </div>
@@ -1270,28 +1398,33 @@ export default function SystemReport() {
                     </div>
                     <button
                       type="button"
-                      onClick={() => report && generateAiAnalysis(report)}
-                      disabled={!report || aiAnalysis.status === "loading"}
+                      onClick={() =>
+                        report &&
+                        (selectedPoint
+                          ? generatePeriodAnalysis(report, selectedPoint, interviewReportType, true)
+                          : generateAiAnalysis(report))
+                      }
+                      disabled={!report || shownAnalysis.status === "loading"}
                       className="flex items-center gap-1.5 text-xs font-semibold text-[#862334] hover:text-[#6d1c2a] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                     >
-                      <RefreshCw className={`w-3.5 h-3.5 ${aiAnalysis.status === "loading" ? "animate-spin" : ""}`} />
-                      {aiAnalysis.status === "error" ? "Retry" : "Regenerate"}
+                      <RefreshCw className={`w-3.5 h-3.5 ${shownAnalysis.status === "loading" ? "animate-spin" : ""}`} />
+                      {shownAnalysis.status === "error" ? "Retry" : "Regenerate"}
                     </button>
                   </div>
                   <div className="p-6 font-Inter">
-                    {(aiAnalysis.status === "loading" || aiAnalysis.status === "idle") && (
+                    {(shownAnalysis.status === "loading" || shownAnalysis.status === "idle") && (
                       <div className="space-y-2 animate-pulse" aria-label="Generating AI analysis">
                         <div className="h-3 rounded bg-gray-100 w-full" />
                         <div className="h-3 rounded bg-gray-100 w-11/12" />
                         <div className="h-3 rounded bg-gray-100 w-8/12" />
                       </div>
                     )}
-                    {aiAnalysis.status === "error" && (
-                      <p className="text-sm text-rose-600">{aiAnalysis.error}</p>
+                    {shownAnalysis.status === "error" && (
+                      <p className="text-sm text-rose-600">{shownAnalysis.error}</p>
                     )}
-                    {aiAnalysis.status === "done" && (
+                    {shownAnalysis.status === "done" && (
                       <>
-                        <p className="text-sm text-gray-700 leading-relaxed">{aiAnalysis.text}</p>
+                        <p className="text-sm text-gray-700 leading-relaxed">{shownAnalysis.text}</p>
                         <p className="mt-2 text-[11px] text-gray-400">
                           AI-generated from the data shown. Review before acting on it.
                         </p>
