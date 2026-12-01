@@ -330,6 +330,8 @@ function InterviewVolumeAreaChart({ data = [], reportType, selectedIdx = null, o
 
 // 2. Active Users Donut Gauge Chart
 function RadialDonutUsersChart({ segments = [], total, reportType }) {
+  // Fade the center label while a segment is hovered so the tooltip never overlaps it.
+  const [isHovering, setIsHovering] = useState(false);
   const data = useMemo(
     () =>
       segments.map((segment, index) => ({
@@ -354,6 +356,8 @@ function RadialDonutUsersChart({ segments = [], total, reportType }) {
               outerRadius={96}
               paddingAngle={4}
               dataKey="value"
+              onMouseEnter={() => setIsHovering(true)}
+              onMouseLeave={() => setIsHovering(false)}
             >
               {chartData.map((entry, index) => (
                 <Cell key={`cell-${index}`} fill={entry.color} cornerRadius={6} />
@@ -361,6 +365,9 @@ function RadialDonutUsersChart({ segments = [], total, reportType }) {
             </Pie>
             {hasData && (
               <Tooltip
+                offset={24}
+                allowEscapeViewBox={{ x: true, y: true }}
+                wrapperStyle={{ zIndex: 50, pointerEvents: "none" }}
                 contentStyle={{
                   backgroundColor: "#1A090D",
                   border: "1px solid rgba(134, 35, 52, 0.4)",
@@ -374,12 +381,19 @@ function RadialDonutUsersChart({ segments = [], total, reportType }) {
           </PieChart>
         </ResponsiveContainer>
 
-        <div className="absolute flex flex-col items-center justify-center text-center">
+        <div
+          className={`absolute flex flex-col items-center justify-center text-center pointer-events-none transition-opacity duration-150 ${
+            isHovering ? "opacity-0" : "opacity-100"
+          }`}
+        >
           <span className="text-2xl font-black text-slate-900 font-Geist tracking-tight">
             <CountUpNumber value={totalUsers} duration={800} />
           </span>
           <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
-            Interviewed ({reportType})
+            Interviewed
+          </span>
+          <span className="text-[9px] font-semibold text-slate-400 uppercase tracking-widest">
+            {reportType}
           </span>
         </div>
       </div>
@@ -594,7 +608,7 @@ export default function SystemReport() {
       total: interviewed,
       segments: [
         { name: "Interviewed", value: interviewed },
-        { name: "Not Interviewed", value: Math.max((summary?.active_users ?? 0) - interviewed, 0) },
+        { name: "Not Interviewed", value: Math.max((summary?.active_students ?? summary?.active_users ?? 0) - interviewed, 0) },
       ],
     };
   }, [donut, selectedPoint, summary]);
