@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   LayoutDashboard,
   Mic,
@@ -468,9 +469,9 @@ function RubricDetailModal({ rubric, index, onClose, onViewTranscript }) {
   const RubricIcon = RUBRIC_ICONS[index % RUBRIC_ICONS.length];
   const detail = getRubricDetail(rubric);
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4 py-6"
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 px-4 py-6"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
@@ -601,7 +602,8 @@ function RubricDetailModal({ rubric, index, onClose, onViewTranscript }) {
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 
