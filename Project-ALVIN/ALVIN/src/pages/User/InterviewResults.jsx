@@ -19,6 +19,7 @@ import {
   UserCheck,
   Presentation,
   MessageSquare,
+  ChevronRight,
 } from "lucide-react";
 import { useNavigate, useLocation, useParams } from "react-router-dom";
 import Logo from "/images/Alvin-logo.png";
@@ -345,9 +346,269 @@ function MinimalHalfDonutCard({ score, available, rubrics }) {
 }
 
 // ----------------------------------------------------------------------
+// RUBRIC DETAIL HELPERS (WHERE THE CANDIDATE LOST POINTS & WHY)
+// Reads optional per-rubric fields from the results API and falls back to a
+// score-based summary when the backend has not supplied them.
+// ----------------------------------------------------------------------
+function toDetailList(value) {
+  if (!value) return [];
+  const arr = Array.isArray(value) ? value : [value];
+  return arr
+    .map((item) => {
+      if (typeof item === "string") return { text: item.trim(), question: null, evidence: null };
+      const text = String(
+        item?.issue || item?.text || item?.description || item?.reason || item?.point || ""
+      ).trim();
+      let question = null;
+      if (item?.question_number != null) question = Number(item.question_number);
+      else if (item?.question_index != null) question = Number(item.question_index) + 1;
+      return {
+        text,
+        question: Number.isFinite(question) ? question : null,
+        evidence: item?.evidence || item?.example || item?.quote || null,
+      };
+    })
+    .filter((i) => i.text);
+}
+
+function getRubricDetail(rubric) {
+  const { label, rawScore, maxScore, pct } = getRubricMetrics(rubric);
+  const lost = Math.max(0, maxScore - rawScore);
+
+  const explanation = String(
+    rubric?.explanation ||
+      rubric?.justification ||
+      rubric?.reasoning ||
+      rubric?.rationale ||
+      rubric?.reason ||
+      rubric?.feedback ||
+      ""
+  ).trim();
+
+  const mistakes = toDetailList(
+    rubric?.mistakes || rubric?.weaknesses || rubric?.issues || rubric?.areas_for_improvement
+  );
+  const strengths = toDetailList(rubric?.strengths || rubric?.positives);
+  const improvements = toDetailList(
+    rubric?.improvements || rubric?.suggestions || rubric?.how_to_improve
+  );
+
+  let fallbackExplanation = "";
+  if (!explanation) {
+    if (pct >= 70) {
+      fallbackExplanation = `You earned ${rawScore} of ${maxScore} points (${pct}%) in ${label}, which meets the 70% readiness benchmark. The ${lost} point${lost === 1 ? "" : "s"} you lost came from answers that could have been more specific or better structured.`;
+    } else if (pct >= 40) {
+      fallbackExplanation = `You earned ${rawScore} of ${maxScore} points (${pct}%) in ${label}, ${70 - pct}% short of the 70% readiness benchmark. Points were lost on answers that lacked concrete examples or clear structure.`;
+    } else {
+      fallbackExplanation = `You earned only ${rawScore} of ${maxScore} points (${pct}%) in ${label}. Most answers were too brief, off-target, or missing the detail this rubric looks for.`;
+    }
+  }
+
+  return {
+    explanation,
+    fallbackExplanation,
+    hasExplanation: Boolean(explanation),
+    mistakes,
+    strengths,
+    improvements,
+    lost,
+  };
+}
+
+// ----------------------------------------------------------------------
+// RUBRIC DETAIL MODAL (OPENS WHEN A RUBRIC CARD IS CLICKED)
+// ----------------------------------------------------------------------
+function DetailSection({ title, dotClass, items }) {
+  if (!items || items.length === 0) return null;
+  return (
+    <div>
+      <h4 className="font-[Inter] text-[11px] font-semibold uppercase tracking-widest text-slate-400 mb-2.5">
+        {title}
+      </h4>
+      <ul className="space-y-2.5">
+        {items.map((item, i) => (
+          <li key={i} className="flex items-start gap-2.5 min-w-0">
+            <span className={`w-1.5 h-1.5 rounded-full mt-[7px] flex-shrink-0 ${dotClass}`} />
+            <div className="min-w-0">
+              <p className="text-sm text-slate-700 leading-relaxed break-words">
+                {item.question != null && (
+                  <span className="inline-block mr-1.5 px-1.5 py-px rounded-md bg-slate-100 text-[10px] font-bold text-slate-500 tabular-nums align-middle">
+                    Q{item.question}
+                  </span>
+                )}
+                {item.text}
+              </p>
+              {item.evidence && (
+                <p className="mt-1 pl-3 border-l-2 border-slate-200 text-xs italic text-slate-500 leading-relaxed break-words">
+                  {item.evidence}
+                </p>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function RubricDetailModal({ rubric, index, onClose, onViewTranscript }) {
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  if (!rubric) return null;
+
+  const { rawScore, maxScore, pct, label } = getRubricMetrics(rubric);
+  const tier = getScoreTier(pct, true, []);
+  const TierIcon = tier.Icon;
+  const RubricIcon = RUBRIC_ICONS[index % RUBRIC_ICONS.length];
+  const detail = getRubricDetail(rubric);
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4 py-6"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label={`${label} score breakdown`}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-xl max-h-[88vh] bg-white rounded-2xl border border-[#862334]/25 border-t-4 border-t-[#862334] shadow-xl flex flex-col overflow-hidden"
+      >
+        {/* Header */}
+        <div className="px-6 pt-5 pb-4 border-b border-slate-100 flex-shrink-0">
+          <div className="flex items-start justify-between gap-4">
+            <div className="flex items-start gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-[#862334]/[0.07] text-[#862334] flex items-center justify-center flex-shrink-0">
+                <RubricIcon className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <span className="block font-[Inter] text-[11px] font-semibold uppercase tracking-widest text-slate-400 mb-0.5">
+                  Rubric {String(index + 1).padStart(2, "0")} · Score Breakdown
+                </span>
+                <h3 className="font-[Geist] text-lg font-bold text-slate-900 tracking-tight leading-snug">
+                  {label}
+                </h3>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close"
+              className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 cursor-pointer flex-shrink-0"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="mt-4 flex items-center gap-3.5">
+            <div className="flex items-baseline gap-1 tabular-nums flex-shrink-0">
+              <span className="font-[Geist] text-3xl font-bold text-slate-950 leading-none">
+                {rawScore}
+              </span>
+              <span className="font-[Inter] text-base font-medium text-slate-400">/{maxScore}</span>
+            </div>
+            <div
+              className="h-2 flex-1 rounded-full overflow-hidden"
+              style={{ backgroundColor: tier.trackColor }}
+            >
+              <div
+                className="h-full rounded-full"
+                style={{
+                  width: `${pct}%`,
+                  backgroundImage: `linear-gradient(to right, ${tier.gradStart}, ${tier.gradEnd})`,
+                }}
+              />
+            </div>
+            <span
+              className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[11px] font-semibold flex-shrink-0 ${tier.badgeBg}`}
+            >
+              <TierIcon className="w-3 h-3" />
+              <span className="tabular-nums">{pct}%</span>
+            </span>
+          </div>
+        </div>
+
+        {/* Body */}
+        <div className="flex-1 overflow-y-auto cherry-scroll px-6 py-5 space-y-6 min-w-0">
+          {/* Why this score */}
+          <div>
+            <h4 className="font-[Inter] text-[11px] font-semibold uppercase tracking-widest text-slate-400 mb-2.5">
+              Why you got this score
+            </h4>
+            <div
+              className={`rounded-xl border px-3.5 py-3 flex items-start gap-2.5 ${tier.noteBoxBg}`}
+            >
+              <span className={`w-2 h-2 rounded-full mt-1.5 flex-shrink-0 ${tier.dotColor}`} />
+              <p className="font-[Inter] text-sm leading-relaxed break-words">
+                {detail.hasExplanation ? detail.explanation : detail.fallbackExplanation}
+              </p>
+            </div>
+          </div>
+
+          <DetailSection
+            title="Where you went wrong"
+            dotClass="bg-red-500"
+            items={detail.mistakes}
+          />
+
+          {detail.mistakes.length === 0 && (
+            <div>
+              <h4 className="font-[Inter] text-[11px] font-semibold uppercase tracking-widest text-slate-400 mb-2.5">
+                Where you went wrong
+              </h4>
+              <p className="text-sm text-slate-500 leading-relaxed">
+                {pct >= 90
+                  ? "No significant issues were found for this rubric."
+                  : "Specific mistakes were not recorded for this rubric in this session. Open the transcript to see the AI feedback on each of your answers."}
+              </p>
+            </div>
+          )}
+
+          <DetailSection
+            title="What you did well"
+            dotClass="bg-emerald-500"
+            items={detail.strengths}
+          />
+
+          <DetailSection
+            title="How to improve"
+            dotClass="bg-[#862334]"
+            items={detail.improvements}
+          />
+        </div>
+
+        {/* Footer */}
+        <div className="px-6 py-3.5 border-t border-slate-100 flex items-center justify-end gap-2 flex-shrink-0">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
+          >
+            Close
+          </button>
+          <button
+            type="button"
+            onClick={onViewTranscript}
+            className="px-4 py-2 rounded-xl text-xs font-semibold bg-[#862334] text-white cursor-pointer"
+          >
+            Review transcript feedback
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ----------------------------------------------------------------------
 // ANIMATED RUBRIC CARD (SMOOTH COUNT-UP & PROGRESS BAR SYNC)
 // ----------------------------------------------------------------------
-function AnimatedRubricCard({ rubric, index, available, style }) {
+function AnimatedRubricCard({ rubric, index, available, style, onOpen }) {
   const { rawScore, maxScore, pct: targetPercent } = getRubricMetrics(rubric);
 
   const [animatedRaw, setAnimatedRaw] = useState(0);
@@ -378,10 +639,31 @@ function AnimatedRubricCard({ rubric, index, available, style }) {
 
   const RubricIcon = RUBRIC_ICONS[index % RUBRIC_ICONS.length];
 
+  // Same 3-tier colors as the overall score (70-100 green, 40-69 amber, 0-39 red),
+  // synced with the count-up so the bar shifts color as it fills.
+  const activeTier = getScoreTier(available ? animatedPercent : 0, available, []);
+  const clickable = available && typeof onOpen === "function";
+
   return (
     <div
       style={style}
-      className="animate-fade-slide-in bg-white border border-[#862334]/25 border-t-4 border-t-[#862334] rounded-2xl px-6 py-5 shadow-xs flex flex-col justify-between"
+      onClick={clickable ? onOpen : undefined}
+      onKeyDown={
+        clickable
+          ? (e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                onOpen();
+              }
+            }
+          : undefined
+      }
+      role={clickable ? "button" : undefined}
+      tabIndex={clickable ? 0 : undefined}
+      aria-label={clickable ? `View ${rubric.label} score breakdown` : undefined}
+      className={`animate-fade-slide-in bg-white border border-[#862334]/25 border-t-4 border-t-[#862334] rounded-2xl px-6 py-5 shadow-xs flex flex-col justify-between ${
+        clickable ? "cursor-pointer hover:shadow-md transition-shadow" : ""
+      }`}
     >
       <div className="flex items-start justify-between gap-4 mb-4">
         <div className="flex items-start gap-3 min-w-0">
@@ -411,18 +693,35 @@ function AnimatedRubricCard({ rubric, index, available, style }) {
       </div>
 
       <div className="flex items-center gap-3.5">
-        <div className="h-2 flex-1 bg-[#F2E4E7] rounded-full overflow-hidden">
+        <div
+          className="h-2 flex-1 rounded-full overflow-hidden transition-colors duration-300"
+          style={{ backgroundColor: activeTier.trackColor }}
+        >
           <div
-            className="h-full bg-gradient-to-r from-[#862334] to-[#B6354B] rounded-full transition-all duration-300 ease-out"
-            style={{ width: `${animatedPercent}%` }}
+            className="h-full rounded-full transition-all duration-300 ease-out"
+            style={{
+              width: `${animatedPercent}%`,
+              backgroundImage: `linear-gradient(to right, ${activeTier.gradStart}, ${activeTier.gradEnd})`,
+            }}
           />
         </div>
         {available && (
-          <span className="font-[Inter] text-xs font-bold text-[#862334] bg-[#862334]/[0.08] px-2 py-0.5 rounded-md tabular-nums">
+          <span
+            className={`font-[Inter] text-xs font-bold px-2 py-0.5 rounded-md border tabular-nums transition-colors duration-300 ${activeTier.badgeBg}`}
+          >
             {animatedPercent}%
           </span>
         )}
       </div>
+
+      {clickable && (
+        <div className="mt-3.5 flex items-center justify-end">
+          <span className="inline-flex items-center gap-0.5 font-[Inter] text-[11px] font-semibold text-[#862334]">
+            Why this score?
+            <ChevronRight className="w-3.5 h-3.5" />
+          </span>
+        </div>
+      )}
     </div>
   );
 }
@@ -510,6 +809,7 @@ export default function InterviewResults() {
   const [resultsLoading, setResultsLoading] = useState(true);
   const [resultsError, setResultsError] = useState("");
   const [selectedQuestionIdx, setSelectedQuestionIdx] = useState("all");
+  const [activeRubricIdx, setActiveRubricIdx] = useState(null);
   const [exportingPdf, setExportingPdf] = useState(false);
   const [pdfError, setPdfError] = useState("");
   const [toast, setToast] = useState(null); // { id, title, message } | null
@@ -798,6 +1098,7 @@ export default function InterviewResults() {
         .map((r, idx) => {
           const { rawScore, maxScore, pct } = getRubricMetrics(r);
           const percent = evaluationAvailable ? pct : 0;
+          const rTier = getScoreTier(percent, evaluationAvailable, []);
 
           return `
             <div class="rubric-card">
@@ -812,10 +1113,10 @@ export default function InterviewResults() {
                 </div>
               </div>
               <div class="bar-row">
-                <div class="bar-track">
-                  <div class="bar-fill" style="width: ${percent}%;"></div>
+                <div class="bar-track" style="background: ${rTier.trackColor};">
+                  <div class="bar-fill" style="width: ${percent}%; background: linear-gradient(to right, ${rTier.gradStart}, ${rTier.gradEnd});"></div>
                 </div>
-                ${evaluationAvailable ? `<span class="pct-badge">${percent}%</span>` : ""}
+                ${evaluationAvailable ? `<span class="pct-badge" style="background: ${rTier.pdfBg}; color: ${rTier.pdfColor};">${percent}%</span>` : ""}
               </div>
             </div>
           `;
@@ -1538,6 +1839,17 @@ export default function InterviewResults() {
       <div className="flex h-screen w-full overflow-hidden bg-white text-slate-950 font-[Inter] relative">
         {/* Sign Out Confirmation Modal */}
         <AccountActionToast toast={toast} onClose={() => setToast(null)} />
+        {activeRubricIdx !== null && rubrics[activeRubricIdx] && (
+          <RubricDetailModal
+            rubric={rubrics[activeRubricIdx]}
+            index={activeRubricIdx}
+            onClose={() => setActiveRubricIdx(null)}
+            onViewTranscript={() => {
+              setSelectedQuestionIdx("all");
+              setActiveRubricIdx(null);
+            }}
+          />
+        )}
         <SignOutModal
           isOpen={isSignOutModalOpen}
           onClose={() => setIsSignOutModalOpen(false)}
@@ -1812,6 +2124,7 @@ export default function InterviewResults() {
                     index={index}
                     available={evaluationAvailable}
                     style={staggerStyle(2 + index)}
+                    onOpen={() => setActiveRubricIdx(index)}
                   />
                 ))}
               </div>
