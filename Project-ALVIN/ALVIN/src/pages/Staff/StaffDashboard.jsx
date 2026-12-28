@@ -130,6 +130,7 @@ export default function StaffDashboard() {
 
   const [publishedCourses, setPublishedCourses] = useState([]);
   const [concludedCourses, setConcludedCourses] = useState([]);
+  const [openDepartments, setOpenDepartments] = useState({});
   const [coursesLoading, setCoursesLoading] = useState(true);
   const [restoringCourse, setRestoringCourse] = useState(
     location.pathname.includes("/staff/dashboard/course/")
@@ -1101,7 +1102,7 @@ export default function StaffDashboard() {
     0
   );
 
-  // One heading and card grid per department; courses without one go last.
+  // Each department is a clickable bar that shows or hides its courses.
   const renderDepartmentGroups = (courses, isConcluded, startIndex) => {
     const groups = {};
     courses.forEach((course) => {
@@ -1110,24 +1111,48 @@ export default function StaffDashboard() {
     const departments = Object.keys(groups).sort(
       (a, b) => (a === "") - (b === "") || a.localeCompare(b)
     );
+    // While searching, open everything so matches are not hidden.
+    const isSearching = searchQuery.trim() !== "";
 
     return (
-      <div className="space-y-8">
-        {departments.map((department) => (
-          <section key={department || "none"}>
-            <h3 className="flex items-center gap-2 mb-3 text-sm font-bold font-Geist text-[#862334]">
-              {department || "No Department"}
-              <span className="text-xs font-Inter font-semibold text-gray-400">
-                {groups[department].length}
-              </span>
-            </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
-              {groups[department].map((course, idx) =>
-                renderCourseCard(course, isConcluded, startIndex + idx)
+      <div className="space-y-4">
+        {departments.map((department) => {
+          const key = `${isConcluded}-${department}`;
+          const isOpen = isSearching || Boolean(openDepartments[key]);
+
+          return (
+            <section key={key}>
+              <button
+                type="button"
+                aria-expanded={isOpen}
+                onClick={() =>
+                  setOpenDepartments((prev) => ({ ...prev, [key]: !prev[key] }))
+                }
+                className="w-full flex items-center justify-between gap-3 bg-white border border-gray-200 hover:border-[#862334]/40 rounded-2xl px-5 py-4 text-left transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#862334]/20"
+              >
+                <span className="flex items-center gap-2 text-sm font-bold font-Geist text-[#862334]">
+                  {department || "No Department"}
+                  <span className="bg-gray-100 text-gray-600 text-xs font-Inter px-2 py-0.5 rounded-full">
+                    {groups[department].length}
+                  </span>
+                </span>
+                <ChevronDown
+                  className={`w-5 h-5 flex-shrink-0 text-[#862334] transition-transform duration-200 ${
+                    isOpen ? "rotate-180" : ""
+                  }`}
+                />
+              </button>
+
+              {isOpen && (
+                <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
+                  {groups[department].map((course, idx) =>
+                    renderCourseCard(course, isConcluded, startIndex + idx)
+                  )}
+                </div>
               )}
-            </div>
-          </section>
-        ))}
+            </section>
+          );
+        })}
       </div>
     );
   };
