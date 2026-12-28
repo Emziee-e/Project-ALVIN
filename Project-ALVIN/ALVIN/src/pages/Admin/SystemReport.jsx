@@ -692,6 +692,9 @@ export default function SystemReport() {
           summary: reportData.summary,
           interview_volume: reportData.interview_volume,
           user_activity: reportData.user_activity,
+          departments: Object.entries(reportData.department_performance || {})
+            .filter(([name]) => name !== "ALL")
+            .map(([name, { trend, ...stats }]) => ({ name, ...stats })),
         }),
       });
       const text = res.analysis || "";
