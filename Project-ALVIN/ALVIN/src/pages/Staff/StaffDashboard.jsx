@@ -1101,6 +1101,37 @@ export default function StaffDashboard() {
     0
   );
 
+  // One heading and card grid per department; courses without one go last.
+  const renderDepartmentGroups = (courses, isConcluded, startIndex) => {
+    const groups = {};
+    courses.forEach((course) => {
+      (groups[course.department || ""] ||= []).push(course);
+    });
+    const departments = Object.keys(groups).sort(
+      (a, b) => (a === "") - (b === "") || a.localeCompare(b)
+    );
+
+    return (
+      <div className="space-y-8">
+        {departments.map((department) => (
+          <section key={department || "none"}>
+            <h3 className="flex items-center gap-2 mb-3 text-sm font-bold font-Geist text-[#862334]">
+              {department || "No Department"}
+              <span className="text-xs font-Inter font-semibold text-gray-400">
+                {groups[department].length}
+              </span>
+            </h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
+              {groups[department].map((course, idx) =>
+                renderCourseCard(course, isConcluded, startIndex + idx)
+              )}
+            </div>
+          </section>
+        ))}
+      </div>
+    );
+  };
+
   const renderCourseCard = (course, isConcluded = false, index = 0) => {
     const courseImg = course.imageUrl || course.image;
     const isMenuOpen = activeMenuId === course.id;
@@ -1253,11 +1284,6 @@ export default function StaffDashboard() {
               <p className="text-[11px] text-white/80 truncate drop-shadow-xs">
                 {course.term}
               </p>
-              {course.department && (
-                <p className="text-[11px] text-white/80 truncate drop-shadow-xs">
-                  {course.department}
-                </p>
-              )}
             </div>
           </div>
 
@@ -2184,11 +2210,7 @@ export default function StaffDashboard() {
                     </div>
 
                     {filteredCourses.length > 0 ? (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
-                        {filteredCourses.map((course, idx) =>
-                          renderCourseCard(course, false, idx + 2)
-                        )}
-                      </div>
+                      renderDepartmentGroups(filteredCourses, false, 2)
                     ) : (
                       <div
                         style={{ animationDelay: "220ms" }}
@@ -2213,11 +2235,7 @@ export default function StaffDashboard() {
                     </div>
 
                     {filteredConcludedCourses.length > 0 ? (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
-                        {filteredConcludedCourses.map((course, idx) =>
-                          renderCourseCard(course, true, idx + 4)
-                        )}
-                      </div>
+                      renderDepartmentGroups(filteredConcludedCourses, true, 4)
                     ) : (
                       <div
                         style={{ animationDelay: "420ms" }}
