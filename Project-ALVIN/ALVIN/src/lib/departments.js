@@ -3,11 +3,12 @@
 // The same text is saved in the database, so decide on the names before adding courses.
 export const DEPARTMENTS = [
   "College of Arts and Sciences",
+  "College of Allied and Medical Sciences",
   "College of Business, Accountancy and Hospitality Management",
   "College of Criminal Justice Education",
   "College of Education",
   "College of Engineering",
+  "College of Industrial Technology",
   "College of Information and Communications Technology",
-  "College of Law",
   "College of Nursing and Midwifery",
 ];
