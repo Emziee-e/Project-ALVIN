@@ -31,6 +31,7 @@ import {
 import { useNavigate, useLocation } from "react-router-dom";
 import Logo from "/images/Alvin-logo.png";
 import SignOutModal from "../../Components/SignOutModal";
+import DepartmentSelect from "../../Components/DepartmentSelect";
 import { supabase } from "../../lib/supabaseClient";
 
 // Navigation Configuration
@@ -327,6 +328,73 @@ function InterviewVolumeAreaChart({ data = [], reportType, selectedIdx = null, o
           />
         </AreaChart>
       </ResponsiveContainer>
+      </div>
+    </div>
+  );
+}
+
+// Average interview score over time, for one department or all of them.
+function DepartmentPerformance({ data }) {
+  const [department, setDepartment] = useState("ALL");
+  const stats = data?.[department];
+  const trend = stats?.trend || [];
+  const cards = [
+    ["Completed interviews", stats?.total_interviews ?? 0],
+    ["Students evaluated", stats?.evaluated_students ?? 0],
+    ["Average score", stats?.average_score != null ? `${stats.average_score}%` : "—"],
+    ["Job readiness", stats?.job_readiness_rate != null ? `${stats.job_readiness_rate}%` : "—"],
+    ["Need coaching", stats?.requires_coaching ?? 0],
+  ];
+
+  return (
+    <div className="bg-white rounded-2xl border border-[#862334]/25 shadow-[0_4px_16px_rgba(134,35,52,0.05)]">
+      <div className="px-6 py-4 border-b border-[#862334]/15 flex flex-wrap gap-3 justify-between items-center bg-rose-50/20 rounded-t-2xl">
+        <div className="flex items-center gap-2">
+          <span className="w-2.5 h-2.5 rounded-full bg-[#862334]" />
+          <h3 className="text-base font-bold font-[Geist,Inter] text-slate-900 tracking-tight">
+            Performance by Department
+          </h3>
+        </div>
+        <DepartmentSelect value={department} onChange={setDepartment} includeAll className="w-full sm:w-80" />
+      </div>
+
+      <div className="p-6 font-Inter">
+        {!data ? (
+          <p className="text-sm text-gray-500">Department statistics are not available yet.</p>
+        ) : (
+          <>
+            <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-5">
+              {cards.map(([label, value]) => (
+                <div key={label} className="rounded-xl border border-[#862334]/15 p-3">
+                  <p className="text-[11px] font-semibold text-slate-500">{label}</p>
+                  <p className="text-xl font-bold text-slate-900">{value}</p>
+                </div>
+              ))}
+            </div>
+
+            {trend.length === 0 ? (
+              <p className="text-sm text-gray-500">No completed interviews for this department yet.</p>
+            ) : (
+              <div className="h-[300px] w-full min-w-0">
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={trend} margin={{ top: 10, right: 10, left: -25, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id="departmentGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#862334" stopOpacity={0.25} />
+                        <stop offset="95%" stopColor="#862334" stopOpacity={0} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid vertical={false} strokeDasharray="2 2" stroke="#E2E8F0" />
+                    <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{ fill: "#64748B", fontSize: 11 }} minTickGap={16} />
+                    <YAxis domain={[0, 100]} axisLine={false} tickLine={false} tick={{ fill: "#64748B", fontSize: 11 }} />
+                    <Tooltip formatter={(value) => [`${value}%`, "Average score"]} />
+                    <Area type="monotone" dataKey="average" stroke="#862334" strokeWidth={2.5} fill="url(#departmentGrad)" dot={{ r: 3.5, fill: "#862334" }} />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+            )}
+          </>
+        )}
       </div>
     </div>
   );
@@ -1408,6 +1476,8 @@ export default function SystemReport() {
                 </div>
 
               </div>
+
+              <DepartmentPerformance data={report?.department_performance} />
 
               {/* AI Analysis of the whole report */}
               {hasAiData && (
