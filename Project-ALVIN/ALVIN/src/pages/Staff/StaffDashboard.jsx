@@ -1129,7 +1129,7 @@ export default function StaffDashboard() {
 
     return (
       <div>
-        <div className="flex flex-wrap justify-center gap-x-10 gap-y-2 border-b border-gray-200 mb-4">
+        <div className="flex gap-6 overflow-x-auto border-b border-gray-200 mb-4">
           {departments.map((department) => (
             <button
               key={department || "none"}
@@ -1139,7 +1139,7 @@ export default function StaffDashboard() {
               onClick={() =>
                 setActiveDepartments((prev) => ({ ...prev, [key]: department }))
               }
-              className={`flex items-center gap-2 whitespace-nowrap px-4 pb-3 text-xl font-bold font-Geist border-b-[3px] transition-colors cursor-pointer ${
+              className={`flex items-center gap-2 whitespace-nowrap px-1 pb-2.5 text-base font-bold font-Geist border-b-2 transition-colors cursor-pointer ${
                 department === active
                   ? "border-[#862334] text-[#862334]"
                   : "border-transparent text-gray-500 hover:text-[#862334]"
@@ -1153,7 +1153,7 @@ export default function StaffDashboard() {
           ))}
         </div>
 
-        <h3 className="mb-4 text-center text-base font-semibold font-Inter text-gray-700">
+        <h3 className="mb-3 text-sm font-semibold font-Inter text-gray-700">
           {active || "No Department"}
         </h3>
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
