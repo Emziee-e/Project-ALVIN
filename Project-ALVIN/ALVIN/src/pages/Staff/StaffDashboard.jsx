@@ -130,7 +130,7 @@ export default function StaffDashboard() {
 
   const [publishedCourses, setPublishedCourses] = useState([]);
   const [concludedCourses, setConcludedCourses] = useState([]);
-  const [openDepartments, setOpenDepartments] = useState({});
+  const [activeDepartments, setActiveDepartments] = useState({});
   const [coursesLoading, setCoursesLoading] = useState(true);
   const [restoringCourse, setRestoringCourse] = useState(
     location.pathname.includes("/staff/dashboard/course/")
@@ -1102,7 +1102,7 @@ export default function StaffDashboard() {
     0
   );
 
-  // Each department is a clickable bar that shows or hides its courses.
+  // Departments appear as a row of tabs; the selected one lists its courses.
   const renderDepartmentGroups = (courses, isConcluded, startIndex) => {
     const groups = {};
     courses.forEach((course) => {
@@ -1111,48 +1111,56 @@ export default function StaffDashboard() {
     const departments = Object.keys(groups).sort(
       (a, b) => (a === "") - (b === "") || a.localeCompare(b)
     );
-    // While searching, open everything so matches are not hidden.
-    const isSearching = searchQuery.trim() !== "";
+    const key = isConcluded ? "concluded" : "published";
+    // Fall back to the first tab if the chosen one has no courses (e.g. after a search).
+    const active = departments.includes(activeDepartments[key])
+      ? activeDepartments[key]
+      : departments[0];
+
+    // "College of Arts and Sciences" -> "CAS"
+    const shortName = (name) =>
+      name
+        ? name
+            .split(/[\s,]+/)
+            .filter((word) => !["of", "and", "the", ""].includes(word.toLowerCase()))
+            .map((word) => word[0].toUpperCase())
+            .join("")
+        : "No Department";
 
     return (
-      <div className="space-y-4">
-        {departments.map((department) => {
-          const key = `${isConcluded}-${department}`;
-          const isOpen = isSearching || Boolean(openDepartments[key]);
+      <div>
+        <div className="flex gap-6 overflow-x-auto border-b border-gray-200 mb-4">
+          {departments.map((department) => (
+            <button
+              key={department || "none"}
+              type="button"
+              title={department || "No Department"}
+              aria-pressed={department === active}
+              onClick={() =>
+                setActiveDepartments((prev) => ({ ...prev, [key]: department }))
+              }
+              className={`flex items-center gap-2 whitespace-nowrap px-1 pb-2.5 text-sm font-bold font-Geist border-b-2 transition-colors cursor-pointer ${
+                department === active
+                  ? "border-[#862334] text-[#862334]"
+                  : "border-transparent text-gray-500 hover:text-[#862334]"
+              }`}
+            >
+              {shortName(department)}
+              <span className="bg-gray-100 text-gray-600 text-xs font-Inter px-2 py-0.5 rounded-full">
+                {groups[department].length}
+              </span>
+            </button>
+          ))}
+        </div>
 
-          return (
-            <section key={key}>
-              <button
-                type="button"
-                aria-expanded={isOpen}
-                onClick={() =>
-                  setOpenDepartments((prev) => ({ ...prev, [key]: !prev[key] }))
-                }
-                className="w-full flex items-center justify-between gap-3 bg-white border border-gray-200 hover:border-[#862334]/40 rounded-2xl px-5 py-4 text-left transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#862334]/20"
-              >
-                <span className="flex items-center gap-2 text-sm font-bold font-Geist text-[#862334]">
-                  {department || "No Department"}
-                  <span className="bg-gray-100 text-gray-600 text-xs font-Inter px-2 py-0.5 rounded-full">
-                    {groups[department].length}
-                  </span>
-                </span>
-                <ChevronDown
-                  className={`w-5 h-5 flex-shrink-0 text-[#862334] transition-transform duration-200 ${
-                    isOpen ? "rotate-180" : ""
-                  }`}
-                />
-              </button>
-
-              {isOpen && (
-                <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
-                  {groups[department].map((course, idx) =>
-                    renderCourseCard(course, isConcluded, startIndex + idx)
-                  )}
-                </div>
-              )}
-            </section>
-          );
-        })}
+        <h3 className="mb-3 text-sm font-semibold font-Inter text-gray-700">
+          {active || "No Department"}
+        </h3>
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
+          {groups[active].map((course, idx) =>
+            renderCourseCard(course, isConcluded, startIndex + idx)
+          )}
+        </div>
       </div>
     );
   };
