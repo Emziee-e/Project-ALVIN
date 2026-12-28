@@ -2056,7 +2056,7 @@ export default function StaffStatistics() {
               </button>
 
               <div className="flex items-center gap-2">
-              <Filter className="w-4 h-4 text-[#862334] hidden sm:block" />
+              <Filter className="w-3 h-4 text-[#862334] hidden sm:block" />
               <DepartmentSelect
                 value={selectedDepartment}
                 onChange={handleDepartmentChange}
