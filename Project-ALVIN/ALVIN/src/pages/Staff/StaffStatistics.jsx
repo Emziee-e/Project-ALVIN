@@ -31,6 +31,7 @@ import { useNavigate, useLocation } from "react-router-dom";
 import SignOutModal from "../../Components/SignOutModal";
 import AccountActionToast from "../../Components/AccountActionToast";
 import { supabase } from "../../lib/supabaseClient";
+import DepartmentSelect from "../../Components/DepartmentSelect";
 
 // Recharts imports
 import {
@@ -589,6 +590,7 @@ export default function StaffStatistics() {
   // Dynamic Section Filtering States
   const [sections, setSections] = useState([]);
   const [selectedSection, setSelectedSection] = useState("ALL");
+  const [selectedDepartment, setSelectedDepartment] = useState("ALL");
   const [sectionsLoading, setSectionsLoading] = useState(true);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const dropdownRef = useRef(null);
@@ -762,10 +764,11 @@ export default function StaffStatistics() {
     setStudentsLoading(true);
     setStudents([]);
     setSelectedStudent(null);
-    const path =
-      selectedSection === "ALL"
-        ? "/api/staff/students"
-        : `/api/staff/students?section_id=${encodeURIComponent(selectedSection)}`;
+    const params = new URLSearchParams();
+    if (selectedSection !== "ALL") params.set("section_id", selectedSection);
+    if (selectedDepartment !== "ALL") params.set("department", selectedDepartment);
+    const query = params.toString();
+    const path = `/api/staff/students${query ? `?${query}` : ""}`;
 
     staffRequest(path)
       .then((rows) => {
@@ -819,59 +822,47 @@ export default function StaffStatistics() {
           };
         });
 
+        // Which sections count: the chosen one, every one in the department, or all (null).
+        const keyOf = (section) =>
+          section.id || section.section_id || section.name || section.section_name;
+        const targets =
+          selectedSection !== "ALL"
+            ? sections.filter((section) => String(keyOf(section)) === String(selectedSection))
+            : selectedDepartment !== "ALL"
+            ? sections.filter((section) => section.department === selectedDepartment)
+            : null;
+
+        const isEnrolledIn = (enrollment, section) => {
+          const enrollmentSectionId =
+            enrollment.section_id || enrollment.sectionId || enrollment.section?.id;
+
+          if (enrollmentSectionId != null) {
+            if (String(enrollmentSectionId) === String(keyOf(section))) return true;
+            // Section names can repeat across departments, so trust the ID there.
+            if (selectedDepartment !== "ALL") return false;
+          }
+
+          const enrollmentName = compact(
+            typeof enrollment.section === "string"
+              ? enrollment.section
+              : enrollment.section?.section_name ||
+                  enrollment.section?.name ||
+                  enrollment.section_name ||
+                  enrollment.sectionName ||
+                  ""
+          );
+          const sectionName = compact(section.section_name || section.name || section.title);
+          return sectionName !== "" && enrollmentName === sectionName;
+        };
+
         const sectionStudents =
-          selectedSection === "ALL"
+          targets === null
             ? mapped
-            : mapped.filter((student) => {
-                const selectedSectionInfo = sections.find((section) => {
-                  const sectionId =
-                    section.id ||
-                    section.section_id ||
-                    section.name ||
-                    section.section_name;
-                  return String(sectionId) === String(selectedSection);
-                });
-
-                const selectedSectionName = compact(
-                  selectedSectionInfo?.section_name ||
-                    selectedSectionInfo?.name ||
-                    selectedSectionInfo?.title ||
-                    selectedSection
-                );
-
-                const enrollments = Array.isArray(student.enrollments)
-                  ? student.enrollments
-                  : [];
-
-                return enrollments.some((enrollment) => {
-                  const enrollmentSectionId =
-                    enrollment.section_id ||
-                    enrollment.sectionId ||
-                    enrollment.section?.id;
-
-                  if (
-                    enrollmentSectionId != null &&
-                    String(enrollmentSectionId) === String(selectedSection)
-                  ) {
-                    return true;
-                  }
-
-                  const enrollmentSectionName = compact(
-                    typeof enrollment.section === "string"
-                      ? enrollment.section
-                      : enrollment.section?.section_name ||
-                          enrollment.section?.name ||
-                          enrollment.section_name ||
-                          enrollment.sectionName ||
-                          ""
-                  );
-
-                  return (
-                    selectedSectionName !== "" &&
-                    enrollmentSectionName === selectedSectionName
-                  );
-                });
-              });
+            : mapped.filter((student) =>
+                student.enrollments.some((enrollment) =>
+                  targets.some((section) => isEnrolledIn(enrollment, section))
+                )
+              );
 
         setStudents(sectionStudents);
         setSelectedStudent(sectionStudents[0] || null);
@@ -892,19 +883,26 @@ export default function StaffStatistics() {
     return () => {
       alive = false;
     };
-  }, [selectedSection, sections, sectionsLoading]);
+  }, [selectedSection, selectedDepartment, sections, sectionsLoading]);
 
   useEffect(() => {
     let active = true;
     const load = async () => {
       setOverviewLoading(true);
       try {
-        const path =
-          selectedSection === "ALL"
-            ? "/api/staff/statistics/overview"
-            : `/api/staff/statistics/overview?section_id=${encodeURIComponent(selectedSection)}`;
+        const params = new URLSearchParams();
+        if (selectedSection !== "ALL") params.set("section_id", selectedSection);
+        if (selectedDepartment !== "ALL") params.set("department", selectedDepartment);
+        const query = params.toString();
 
-        const data = await staffRequest(path);
+        const data = await staffRequest(
+          `/api/staff/statistics/overview${query ? `?${query}` : ""}`
+        );
+        // A backend that ignores the parameter would return school-wide numbers.
+        if (selectedDepartment !== "ALL" && data.department !== selectedDepartment) {
+          if (active) setOverview(null);
+          throw new Error("The server does not support department filtering yet.");
+        }
         if (active) {
           setOverview(data);
           setOverviewError("");
@@ -919,7 +917,7 @@ export default function StaffStatistics() {
     return () => {
       active = false;
     };
-  }, [selectedSection]);
+  }, [selectedSection, selectedDepartment]);
 
   // Ignore case, spaces and punctuation when comparing section names.
   const compact = (value) =>
@@ -1306,6 +1304,28 @@ export default function StaffStatistics() {
     }
   };
 
+  const departmentLabel =
+    selectedDepartment === "ALL" ? "All Departments" : selectedDepartment;
+
+  // Under "All Departments", list a repeated section name only once.
+  const visibleSections = (Array.isArray(sections) ? sections : []).filter(
+    (s, index, list) =>
+      selectedDepartment === "ALL"
+        ? list.findIndex((other) => other.id === s.id) === index
+        : s.department === selectedDepartment
+  );
+
+  const handleDepartmentChange = (department) => {
+    setStudentsLoading(true);
+    setStudents([]);
+    setSelectedStudent(null);
+    setSearchQuery("");
+    setIsSearchFocused(false);
+    setIsDropdownOpen(false);
+    setSelectedSection("ALL");
+    setSelectedDepartment(department);
+  };
+
   const currentSectionLabel =
     selectedSection === "ALL"
       ? "Overall Section"
@@ -1315,7 +1335,7 @@ export default function StaffStatistics() {
 
   const dynamicChartTitle =
     selectedSection === "ALL"
-      ? "Competency Growth Trend (Overall)"
+      ? `Competency Growth Trend (${selectedDepartment === "ALL" ? "Overall" : selectedDepartment})`
       : `Competency Growth Trend (${currentSectionLabel})`;
 
   // ---- AI analysis payloads: numbers only, no student names or emails ----
@@ -1520,7 +1540,7 @@ export default function StaffStatistics() {
       y += 6;
 
       // ---- Info box (prepared by / email / section) ----
-      const infoH = 15;
+      const infoH = 26;
       pdf.setFillColor(252, 252, 252);
       pdf.setDrawColor(...border);
       pdf.setLineWidth(0.3);
@@ -1541,6 +1561,11 @@ export default function StaffStatistics() {
         const shown = lines.length > 1 ? `${String(lines[0]).slice(0, -3)}...` : lines[0] || "";
         pdf.text(shown, x, y + 11);
       });
+      eyebrow("Department", margin + 4, y + 18);
+      pdf.setFont("helvetica", "bold");
+      pdf.setFontSize(9);
+      pdf.setTextColor(...ink);
+      pdf.text(pdfText(departmentLabel), margin + 4, y + 22.5);
       y += infoH + 6;
 
       // ---- Summary cards (2 x 2, same card style as the rubric cards) ----
@@ -1996,7 +2021,7 @@ export default function StaffStatistics() {
       {/* Main Container */}
       <main className="flex-1 w-full bg-[#F7F7F8] overflow-hidden flex flex-col h-screen font-Inter">
         <div
-          key={`${activeNav}-${selectedSection}-${navAnimKey}`}
+          key={`${activeNav}-${selectedDepartment}-${selectedSection}-${navAnimKey}`}
           className="flex-1 overflow-y-auto px-6 sm:px-10 md:px-16 lg:px-24 w-full py-10 space-y-8"
         >
 
@@ -2014,7 +2039,7 @@ export default function StaffStatistics() {
                   Evaluation Overview
                 </h1>
                 <p className="text-xs text-gray-500 font-Inter font-normal">
-                  Filter analytics and roster data by selected section or view overall totals
+                  Filter analytics and roster data by department and section, or view overall totals
                 </p>
               </div>
             </div>
@@ -2032,6 +2057,12 @@ export default function StaffStatistics() {
 
               <div className="flex items-center gap-2">
               <Filter className="w-4 h-4 text-[#862334] hidden sm:block" />
+              <DepartmentSelect
+                value={selectedDepartment}
+                onChange={handleDepartmentChange}
+                includeAll
+                className="w-full sm:w-64"
+              />
               <div className="relative w-full sm:w-72" ref={dropdownRef}>
                 <button
                   type="button"
@@ -2067,7 +2098,7 @@ export default function StaffStatistics() {
                       {selectedSection === "ALL" && <Check className="w-3.5 h-3.5 text-white" />}
                     </div>
 
-                    {(Array.isArray(sections) ? sections : []).map((sec) => {
+                    {visibleSections.map((sec) => {
                       const secId = sec.id || sec.section_id || sec.name || sec.section_name;
                       const secName = sec.section_name || sec.name || sec.title || secId;
                       const courseCode = sec.course_code || sec.subject_code || "";

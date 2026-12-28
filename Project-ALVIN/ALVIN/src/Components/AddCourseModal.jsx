@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from "react";
 import { X, Check, ChevronDown, Upload } from "lucide-react";
+import DepartmentSelect from "./DepartmentSelect";
 
 const COLOR_OPTIONS = [
   { id: "maroon", label: "Maroon", value: "bg-[#862334]" },
@@ -16,6 +17,7 @@ export default function CreateCourseModal({ isOpen, onClose, onCreateCourse }) {
   const [code, setCode] = useState("");
   const [title, setTitle] = useState("");
   const [section, setSection] = useState("");
+  const [department, setDepartment] = useState("");
   const [term, setTerm] = useState("First Semester");
   const [isTermOpen, setIsTermOpen] = useState(false);
   const [selectedColor, setSelectedColor] = useState(COLOR_OPTIONS[0].value);
@@ -63,7 +65,7 @@ export default function CreateCourseModal({ isOpen, onClose, onCreateCourse }) {
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    if (!code.trim() || !title.trim() || !section.trim()) {
+    if (!code.trim() || !title.trim() || !section.trim() || !department) {
       return;
     }
 
@@ -71,6 +73,7 @@ export default function CreateCourseModal({ isOpen, onClose, onCreateCourse }) {
       code: code.trim(),
       title: title.trim(),
       section: section.trim(),
+      department,
       term,
       color: selectedColor,
       imageUrl: imagePreview || null,
@@ -86,6 +89,7 @@ export default function CreateCourseModal({ isOpen, onClose, onCreateCourse }) {
     setCode("");
     setTitle("");
     setSection("");
+    setDepartment("");
     setTerm("First Semester");
     setSelectedColor(COLOR_OPTIONS[0].value);
     setImagePreview("");
@@ -198,6 +202,18 @@ export default function CreateCourseModal({ isOpen, onClose, onCreateCourse }) {
               onChange={(e) => setTitle(e.target.value)}
               placeholder="e.g. Interview Preparation and Career Readiness"
               className="w-full px-3.5 py-2 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:bg-white focus:border-[#862334] transition-all"
+            />
+          </div>
+
+          {/* Department */}
+          <div>
+            <label className="block text-xs font-semibold text-gray-600 uppercase tracking-wider mb-1">
+              Department <span className="text-rose-500">*</span>
+            </label>
+            <DepartmentSelect
+              value={department}
+              onChange={setDepartment}
+              required
             />
           </div>
 

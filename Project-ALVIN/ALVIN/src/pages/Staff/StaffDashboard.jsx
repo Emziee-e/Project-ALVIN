@@ -352,6 +352,7 @@ export default function StaffDashboard() {
     code: course.course_code,
     title: course.course_title,
     section: course.section || "",
+    department: course.department || "",
     term: course.academic_term || "",
     status: course.course_status,
     createdAt: course.created_at || null,
@@ -369,6 +370,7 @@ export default function StaffDashboard() {
         course_title: newCourse.title,
         course_code: newCourse.code,
         section: newCourse.section,
+        department: newCourse.department,
         academic_term: newCourse.term,
         course_color: newCourse.color,
         course_image: newCourse.imageUrl,
@@ -412,6 +414,7 @@ export default function StaffDashboard() {
         course_title: courseToTogglePause.title,
         course_code: courseToTogglePause.code,
         section: courseToTogglePause.section,
+        department: courseToTogglePause.department || null,
         academic_term: courseToTogglePause.term,
         course_status: courseToTogglePause.status || "active",
         course_color: courseToTogglePause.color || "bg-[#862334]",
@@ -500,6 +503,7 @@ export default function StaffDashboard() {
         course_title: courseToConclude.title,
         course_code: courseToConclude.code,
         section: courseToConclude.section,
+        department: courseToConclude.department || null,
         academic_term: courseToConclude.term,
         course_status: "concluded",
         course_color: courseToConclude.color || "bg-[#862334]",
@@ -627,6 +631,7 @@ export default function StaffDashboard() {
         course_title: updatedCourse.title,
         course_code: updatedCourse.code,
         section: updatedCourse.section,
+        department: updatedCourse.department || null,
         academic_term: updatedCourse.term,
         course_status: updatedCourse.status || "active",
         course_color: updatedCourse.color || "bg-[#862334]",
@@ -1022,6 +1027,7 @@ export default function StaffDashboard() {
       (course) =>
         course.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
         course.code.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        course.department.toLowerCase().includes(searchQuery.toLowerCase()) ||
         (course.section &&
           course.section.toLowerCase().includes(searchQuery.toLowerCase()))
     )
@@ -1032,6 +1038,7 @@ export default function StaffDashboard() {
       (course) =>
         course.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
         course.code.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        course.department.toLowerCase().includes(searchQuery.toLowerCase()) ||
         (course.section &&
           course.section.toLowerCase().includes(searchQuery.toLowerCase()))
     )
@@ -1246,6 +1253,11 @@ export default function StaffDashboard() {
               <p className="text-[11px] text-white/80 truncate drop-shadow-xs">
                 {course.term}
               </p>
+              {course.department && (
+                <p className="text-[11px] text-white/80 truncate drop-shadow-xs">
+                  {course.department}
+                </p>
+              )}
             </div>
           </div>
 

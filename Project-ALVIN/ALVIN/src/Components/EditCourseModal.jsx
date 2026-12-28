@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { X, Upload, ChevronDown, Check } from "lucide-react";
+import DepartmentSelect from "./DepartmentSelect";
 
 const TERM_OPTIONS = [
   "First Semester",
@@ -11,6 +12,7 @@ export default function EditCourseModal({ isOpen, course, onClose, onSave }) {
     code: "",
     title: "",
     section: "",
+    department: "",
     term: "",
     color: "bg-[#862334]",
     imageUrl: "",
@@ -62,6 +64,7 @@ export default function EditCourseModal({ isOpen, course, onClose, onSave }) {
         code: course.code || "",
         title: course.title || "",
         section: course.section || "",
+        department: course.department || "",
         term:
           course.term ||
           course.academicYear ||
@@ -119,7 +122,8 @@ export default function EditCourseModal({ isOpen, course, onClose, onSave }) {
     if (
       !formData.code.trim() ||
       !formData.title.trim() ||
-      !formData.section.trim()
+      !formData.section.trim() ||
+      !formData.department
     ) {
       return;
     }
@@ -236,6 +240,18 @@ export default function EditCourseModal({ isOpen, course, onClose, onSave }) {
               onChange={(e) => setFormData({ ...formData, title: e.target.value })}
               placeholder="e.g. Career Readiness"
               className="w-full px-3.5 py-2 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:bg-white focus:border-[#862334] transition-all"
+            />
+          </div>
+
+          {/* Department */}
+          <div>
+            <label className="block text-xs font-semibold text-gray-600 uppercase tracking-wider mb-1">
+              Department <span className="text-rose-500">*</span>
+            </label>
+            <DepartmentSelect
+              value={formData.department}
+              onChange={(department) => setFormData((prev) => ({ ...prev, department }))}
+              required
             />
           </div>
 

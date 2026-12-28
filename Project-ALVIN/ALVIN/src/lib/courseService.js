@@ -35,6 +35,7 @@ export async function createCourse(values) {
         course_title: values.course_title.trim(),
         course_code: values.course_code.trim(),
         section: values.section?.trim() || null,
+        department: values.department?.trim() || null,
         academic_term:
             values.academic_term?.trim() || null,
         course_status: 'active',
@@ -132,6 +133,11 @@ export async function updateCourse(courseId, values) {
     course_color: values.course_color || "bg-[#862334]",
     course_image: values.course_image || null,
   };
+
+  // Only touch department when the caller sends it, so it is never wiped by accident
+  if (values.department !== undefined) {
+    updateData.department = values.department?.trim() || null;
+  }
 
   // Include is_interviews_paused if passed in values
   if (typeof values.is_interviews_paused === "boolean") {
