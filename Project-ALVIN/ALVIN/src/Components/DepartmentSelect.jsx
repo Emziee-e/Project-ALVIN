@@ -27,9 +27,12 @@ export default function DepartmentSelect({
   ];
   const selected = options.find((option) => option.value === value);
 
+  // In the popups, match the text fields; the statistics filter stays compact.
+  const textSize = includeAll ? "text-xs" : "text-sm";
+
   const buttonStyle = includeAll
     ? "bg-[#FDFBF7] border-[#EAE5D9] hover:border-[#862334]/40 text-gray-900 font-semibold py-2.5"
-    : "bg-gray-50 border-gray-200 hover:bg-gray-100 text-gray-800 font-medium py-2.5";
+    : "bg-gray-50 border-gray-200 hover:bg-gray-100 text-gray-800 py-2";
 
   return (
     <div
@@ -42,11 +45,13 @@ export default function DepartmentSelect({
         aria-label="Department"
         aria-expanded={isOpen}
         onClick={() => setIsOpen((prev) => !prev)}
-        className={`w-full px-3.5 border rounded-xl text-xs text-left flex items-center justify-between gap-2 transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#862334]/10 ${buttonStyle} ${
+        className={`w-full px-3.5 border rounded-xl ${textSize} text-left flex items-center justify-between gap-2 transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#862334]/10 ${buttonStyle} ${
           isOpen ? "border-[#862334] ring-2 ring-[#862334]/10" : ""
         }`}
       >
-        <span className="truncate">{selected?.label || "Select a department"}</span>
+        <span className={`truncate ${selected ? "" : "text-gray-400"}`}>
+          {selected?.label || "Select a department"}
+        </span>
         <ChevronDown
           className={`w-4 h-4 flex-shrink-0 transition-transform duration-150 ${
             isOpen ? "rotate-180 text-[#862334]" : "text-gray-400"
@@ -78,7 +83,7 @@ export default function DepartmentSelect({
                   if (!isSelected) onChange(option.value);
                   setIsOpen(false);
                 }}
-                className={`w-full text-left px-3.5 py-2 text-xs font-medium flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                className={`w-full text-left px-3.5 py-2 ${textSize} flex items-center justify-between gap-2 cursor-pointer transition-colors ${
                   isSelected
                     ? "bg-[#862334] text-white"
                     : "text-gray-700 hover:bg-[#862334]/10 hover:text-[#862334]"

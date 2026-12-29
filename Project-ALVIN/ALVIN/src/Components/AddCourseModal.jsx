@@ -248,7 +248,7 @@ export default function CreateCourseModal({ isOpen, onClose, onCreateCourse }) {
                     : "border-gray-200 hover:bg-gray-100"
                 }`}
               >
-                <span className="truncate text-gray-800 text-xs font-medium">
+                <span className="truncate text-gray-800 text-sm">
                   {term || "Select Term"}
                 </span>
                 <ChevronDown
@@ -270,7 +270,7 @@ export default function CreateCourseModal({ isOpen, onClose, onCreateCourse }) {
                           setTerm(option);
                           setIsTermOpen(false);
                         }}
-                        className={`w-full text-left px-3.5 py-2 text-xs font-medium flex items-center justify-between cursor-pointer transition-colors ${
+                        className={`w-full text-left px-3.5 py-2 text-sm flex items-center justify-between cursor-pointer transition-colors ${
                           isSelected
                             ? "bg-[#862334] text-white"
                             : "text-gray-700 hover:bg-[#862334]/10 hover:text-[#862334]"
