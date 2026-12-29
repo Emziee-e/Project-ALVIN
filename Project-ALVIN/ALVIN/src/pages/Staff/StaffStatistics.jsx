@@ -19,6 +19,7 @@ import {
   Check,
   GraduationCap,
   Layers,
+  Building2,
   Calendar,
   AlertTriangle,
   Trash2,
@@ -2500,6 +2501,20 @@ export default function StaffStatistics() {
                             {(Array.isArray(selectedStudent.enrollments) ? selectedStudent.enrollments : []).length ? (
                               selectedStudent.enrollments.map((enrollment, i) => (
                                 <React.Fragment key={`${enrollment.course_id || i}-${i}`}>
+                                  <div className="flex items-center gap-3 bg-white border border-[#EAE5D9] px-3.5 py-2 rounded-xl shadow-2xs">
+                                    <div className="w-8 h-8 rounded-lg bg-rose-50 text-[#862334] flex items-center justify-center flex-shrink-0">
+                                      <Building2 className="w-4 h-4 stroke-[2]" />
+                                    </div>
+                                    <div className="flex flex-col">
+                                      <span className="text-xs font-bold text-gray-400 uppercase tracking-wider leading-tight font-Inter">
+                                        DEPARTMENT
+                                      </span>
+                                      <span className="text-xs font-bold text-gray-900 font-Geist leading-tight mt-0.5">
+                                        {enrollment.department || "—"}
+                                      </span>
+                                    </div>
+                                  </div>
+
                                   <div className="flex items-center gap-3 bg-white border border-[#EAE5D9] px-3.5 py-2 rounded-xl shadow-2xs">
                                     <div className="w-8 h-8 rounded-lg bg-rose-50 text-[#862334] flex items-center justify-center flex-shrink-0">
                                       <GraduationCap className="w-4 h-4 stroke-[2]" />
