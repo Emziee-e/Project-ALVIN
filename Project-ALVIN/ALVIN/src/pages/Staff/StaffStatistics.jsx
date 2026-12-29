@@ -1361,7 +1361,8 @@ export default function StaffStatistics() {
   const clampScore = (v) => Math.min(100, Math.max(0, Number(v) || 0));
 
   const cohortBody = {
-    department: selectedDepartment === "ALL" ? undefined : selectedDepartment,
+    department:
+      selectedDepartment !== "ALL" && selectedSection === "ALL" ? selectedDepartment : undefined,
     points: (Array.isArray(overview?.trend) ? overview.trend : [])
       .slice(-200)
       .map((t) => ({ label: String(t.date ?? "").slice(0, 40), value: clampScore(t.average) })),
