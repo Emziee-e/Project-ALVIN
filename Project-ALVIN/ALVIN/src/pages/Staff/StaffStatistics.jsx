@@ -2080,9 +2080,9 @@ export default function StaffStatistics() {
                 value={selectedDepartment}
                 onChange={handleDepartmentChange}
                 includeAll
-                className="w-full sm:flex-[2] sm:min-w-[200px] xl:max-w-sm"
+                className="w-full sm:w-56"
               />
-              <div className="relative w-full sm:flex-1 sm:min-w-[160px] xl:max-w-[210px]" ref={dropdownRef}>
+              <div className="relative w-full sm:w-36" ref={dropdownRef}>
                 <button
                   type="button"
                   onClick={() => setIsDropdownOpen(!isDropdownOpen)}
