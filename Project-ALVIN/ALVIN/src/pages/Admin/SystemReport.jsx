@@ -333,6 +333,14 @@ function InterviewVolumeAreaChart({ data = [], reportType, selectedIdx = null, o
   );
 }
 
+// "College of Arts and Sciences" -> "CAS"
+const departmentCode = (name) =>
+  name
+    .split(/[\s,]+/)
+    .filter((word) => !["", "of", "and", "the"].includes(word.toLowerCase()))
+    .map((word) => word[0].toUpperCase())
+    .join("");
+
 // Average interview score over time, for one department or all of them.
 function DepartmentPerformance({ data }) {
   const [department, setDepartment] = useState("ALL");
@@ -387,7 +395,36 @@ function DepartmentPerformance({ data }) {
                     <CartesianGrid vertical={false} strokeDasharray="2 2" stroke="#E2E8F0" />
                     <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{ fill: "#64748B", fontSize: 11 }} minTickGap={16} />
                     <YAxis domain={[0, 100]} axisLine={false} tickLine={false} tick={{ fill: "#64748B", fontSize: 11 }} />
-                    <Tooltip formatter={(value) => [`${value}%`, "Average score"]} />
+                    <Tooltip
+                      content={({ active, payload, label }) => {
+                        if (!active || !payload?.length) return null;
+                        // Under "All Departments", list each department's score for that day.
+                        const breakdown =
+                          department === "ALL"
+                            ? Object.entries(data)
+                                .filter(([name]) => name !== "ALL")
+                                .map(([name, s]) => [name, s.trend.find((t) => t.date === label)?.average])
+                                .filter(([, average]) => average != null)
+                                .sort(([a], [b]) => a.localeCompare(b))
+                            : [];
+                        return (
+                          <div className="bg-white border border-[#862334]/20 rounded-xl shadow-lg p-3 text-xs space-y-1">
+                            <p className="font-bold text-slate-500">{label}</p>
+                            <p className="font-bold text-slate-900">Average score: {payload[0].value}%</p>
+                            {breakdown.length > 0 && (
+                              <div className="pt-1.5 mt-1 border-t border-gray-200 space-y-0.5">
+                                {breakdown.map(([name, average]) => (
+                          <div key={name} title={name} className="flex justify-between gap-6">
+                            <span className="font-semibold text-gray-600">{departmentCode(name)}</span>
+                            <span className="font-bold text-[#862334]">{average}%</span>
+                          </div>
+                        ))}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      }}
+                    />
                     <Area type="monotone" dataKey="average" stroke="#862334" strokeWidth={2.5} fill="url(#departmentGrad)" dot={{ r: 3.5, fill: "#862334" }} />
                   </AreaChart>
                 </ResponsiveContainer>

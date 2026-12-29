@@ -372,6 +372,14 @@ function RadarChartComponent({ data = [] }) {
   );
 }
 
+// "College of Arts and Sciences" -> "CAS"
+const departmentCode = (name) =>
+  name
+    .split(/[\s,]+/)
+    .filter((word) => !["", "of", "and", "the"].includes(word.toLowerCase()))
+    .map((word) => word[0].toUpperCase())
+    .join("");
+
 // Custom Data Label for Cohort Area Line Graph
 // ----------------------------------------------------------------------
 // COHORT TREND CHART (pxPerPoint = 0 fits the card; > 0 spreads the dots out and scrolls sideways)
@@ -425,6 +433,17 @@ function CohortTrendChart({ data = [], pxPerPoint = 0 }) {
                           {isPassing ? "Passing" : "Needs Coaching"}
                         </span>
                       </div>
+                      {/* Sent by the server only under "All Departments". */}
+                      {payload[0].payload.departments && (
+                        <div className="pt-1.5 mt-1 border-t border-[#EAE5D9] space-y-0.5">
+                          {Object.entries(payload[0].payload.departments).map(([name, average]) => (
+                          <div key={name} title={name} className="flex justify-between gap-6">
+                            <span className="font-semibold text-gray-600">{departmentCode(name)}</span>
+                            <span className="font-bold text-[#862334]">{average}%</span>
+                          </div>
+                        ))}
+                        </div>
+                      )}
                     </div>
                   );
                 }
@@ -1342,6 +1361,7 @@ export default function StaffStatistics() {
   const clampScore = (v) => Math.min(100, Math.max(0, Number(v) || 0));
 
   const cohortBody = {
+    department: selectedDepartment === "ALL" ? undefined : selectedDepartment,
     points: (Array.isArray(overview?.trend) ? overview.trend : [])
       .slice(-200)
       .map((t) => ({ label: String(t.date ?? "").slice(0, 40), value: clampScore(t.average) })),
@@ -2061,9 +2081,9 @@ export default function StaffStatistics() {
                 value={selectedDepartment}
                 onChange={handleDepartmentChange}
                 includeAll
-                className="w-full sm:w-48"
+                className="w-full sm:w-64"
               />
-              <div className="relative w-full sm:w-44" ref={dropdownRef}>
+              <div className="relative w-full sm:w-72" ref={dropdownRef}>
                 <button
                   type="button"
                   onClick={() => setIsDropdownOpen(!isDropdownOpen)}
