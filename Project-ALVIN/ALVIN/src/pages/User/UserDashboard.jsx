@@ -11,6 +11,7 @@ import {
   CheckCircle2,
   AlertTriangle,
   XCircle,
+  Building2,
 } from "lucide-react";
 import { useNavigate, useLocation } from "react-router-dom";
 import Logo from "/images/Alvin-logo.png";
@@ -712,6 +713,14 @@ export default function UserDashboard() {
                 {userProfile.enrollments.length ? (
                   userProfile.enrollments.map((enrollment, index) => (
                     <div key={`${enrollment.course_id}-${index}`} className="space-y-4 border-t border-gray-100 pt-4">
+                      <div className="flex items-start gap-3">
+                        <div className="p-2 bg-rose-50 text-[#862334] rounded-lg mt-0.5"><Building2 className="w-4 h-4" /></div>
+                        <div className="flex flex-col min-w-0">
+                          <span className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Department</span>
+                          <span className="text-sm font-medium text-[#2D3B45] break-words">{enrollment.department || "Not available"}</span>
+                        </div>
+                      </div>
+
                       <div className="flex items-start gap-3">
                         <div className="p-2 bg-rose-50 text-[#862334] rounded-lg mt-0.5"><BookOpen className="w-4 h-4" /></div>
                         <div className="flex flex-col min-w-0">

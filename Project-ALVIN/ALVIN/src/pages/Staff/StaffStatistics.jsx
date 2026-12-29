@@ -13,7 +13,6 @@ import {
   FileBarChart,
   Users,
   TrendingUp,
-  Filter,
   ChevronDown,
   BookOpen,
   Check,
@@ -2050,9 +2049,9 @@ export default function StaffStatistics() {
           {/* Section Header & Custom Dropdown */}
           <div
             style={{ animationDelay: "0ms" }}
-            className="animate-item-in relative z-30 bg-white border border-[#EAE5D9] rounded-2xl p-4 sm:p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4 no-print"
+            className="animate-item-in relative z-30 bg-white border border-[#EAE5D9] rounded-2xl p-4 sm:p-5 shadow-xs flex flex-col xl:flex-row xl:items-center justify-between gap-4 no-print"
           >
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-3 xl:max-w-sm">
               <div className="w-10 h-10 rounded-xl bg-[#862334]/10 text-[#862334] flex items-center justify-center flex-shrink-0">
                 <BookOpen className="w-5 h-5" />
               </div>
@@ -2066,7 +2065,7 @@ export default function StaffStatistics() {
               </div>
             </div>
 
-            <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+            <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center xl:flex-1 xl:justify-end gap-3 min-w-0">
               <button
                 type="button"
                 onClick={handleDownloadOverviewPDF}
@@ -2077,15 +2076,13 @@ export default function StaffStatistics() {
                 {isGeneratingOverviewPdf ? "Generating PDF..." : "Download PDF"}
               </button>
 
-              <div className="flex items-center gap-2">
-              <Filter className="w-4 h-4 text-[#862334] hidden sm:block" />
               <DepartmentSelect
                 value={selectedDepartment}
                 onChange={handleDepartmentChange}
                 includeAll
-                className="w-full sm:w-48"
+                className="w-full sm:flex-[2] sm:min-w-[200px] xl:max-w-sm"
               />
-              <div className="relative w-full sm:w-44" ref={dropdownRef}>
+              <div className="relative w-full sm:flex-1 sm:min-w-[160px] xl:max-w-[210px]" ref={dropdownRef}>
                 <button
                   type="button"
                   onClick={() => setIsDropdownOpen(!isDropdownOpen)}
@@ -2155,7 +2152,6 @@ export default function StaffStatistics() {
                     })}
                   </div>
                 )}
-              </div>
               </div>
             </div>
           </div>
