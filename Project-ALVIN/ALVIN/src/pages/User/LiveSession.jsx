@@ -1208,6 +1208,17 @@ export default function LiveSession() {
     );
   }, []);
 
+  // Network drop recovery
+  const [connectionLost, setConnectionLost] = useState(false);
+  const [connectionAttempt, setConnectionAttempt] = useState(0);
+  const connectionLostRef = useRef(false);
+  const resumingRef = useRef(false);
+  const resumeQuestionRef = useRef("");
+  const lastAttemptAtRef = useRef(0);
+  const attemptCountRef = useRef(0);
+  const connectionGenRef = useRef(0);
+  const initNavTalkSessionRef = useRef(() => {});
+
   const [disconnectedReason, setDisconnectedReason] =
     useState(null);
 
@@ -1235,7 +1246,8 @@ export default function LiveSession() {
       !isFinishing &&
       !interviewComplete &&
       !finalizationError &&
-      !disconnectedReason,
+      !disconnectedReason &&
+      !connectionLost,
     maxViolations: MAX_VIOLATIONS,
     onLimitReached: () => autoEndInterviewRef.current(),
   });
@@ -1615,7 +1627,7 @@ export default function LiveSession() {
   // [INTERVIEW CONTROL] message with realtime.input_text + reply:1. The roadmap
   // prompt is never replaced, so Q02/Q03 rules stay in force for the whole session.
   const speakQuestion = useCallback(
-    (questionText, { withGreeting = false } = {}) => {
+    (questionText, { withGreeting = false, resume = false } = {}) => {
       if (!questionText) {
         return false;
       }
@@ -1657,6 +1669,15 @@ Say exactly this question and nothing else:
 Do not wait for the candidate to speak first.
 Do not paraphrase, replace, or add another question.
 Do not add thanks, praise, commentary, or another greeting.`;
+
+      if (resume) {
+        const line = `We were briefly disconnected. Let's continue. ${questionText}`;
+        q01SpeechTextRef.current = line;
+        q01ControlTextRef.current = `[INTERVIEW CONTROL]
+The interview is resuming after a network interruption. Say exactly the following and nothing else:
+"${line}"
+Then stop and wait for the candidate's answer.`;
+      }
 
       // The roadmap prompt is not modified by this approach, so there is no
       // one-turn directive to undo later.
@@ -1800,6 +1821,16 @@ Do not add thanks, praise, commentary, or another greeting.`;
       if (!realtimePromptReadyRef.current) {
         console.log(`[Q01] Deferred: realtime prompt not ready yet (${reason}).`);
         return false;
+      }
+
+      if (resumingRef.current) {
+        q01TriggeredRef.current = true;
+        candidateAnswerEnabledRef.current = false;
+        setStatusMessage("Resuming your interview...");
+        const resumed = speakQuestion(resumeQuestionRef.current, { resume: true });
+        if (resumed) resumingRef.current = false;
+        else q01TriggeredRef.current = false;
+        return resumed;
       }
 
       if (!openingQuestion) {
@@ -3286,6 +3317,11 @@ After saying it, stop and wait for the candidate's answer.`,
                   pc.connectionState
                 );
               }
+
+              // "disconnected" can recover on its own; "failed" does not.
+              if (pc.connectionState === "failed" && pcRef.current === pc) {
+                handleConnectionLost();
+              }
             };
 
           await pc.setRemoteDescription(
@@ -3403,10 +3439,64 @@ After saying it, stop and wait for the candidate's answer.`,
       []
     );
 
+  const handleConnectionLost = useCallback(() => {
+    if (finalizationStartedRef.current) return;
+
+    // Remember where we were, once per outage.
+    if (!connectionLostRef.current) {
+      connectionLostRef.current = true;
+      if (q01TriggeredRef.current) {
+        resumingRef.current = true;
+        resumeQuestionRef.current = currentQuestionRef.current;
+      }
+      lastAttemptAtRef.current = 0;
+      attemptCountRef.current = 0;
+      setConnectionLost(true);
+    }
+
+    [
+      q01ResponseTimerRef,
+      q01WatchdogTimerRef,
+      noAnswerTimerRef,
+      candidateAnswerFinalizeTimerRef,
+      candidateSpeechStopTimerRef,
+      avatarGateFailsafeTimeoutRef,
+      avatarPlaybackCheckTimeoutRef,
+    ].forEach((timer) => {
+      clearTimeout(timer.current);
+      timer.current = null;
+    });
+
+    q01TriggeredRef.current = false;
+    q01SpeechStartedRef.current = false;
+    pendingQ01ResponseRef.current = false;
+    realtimePromptReadyRef.current = false;
+    consoleGreetingFinishedRef.current = false;
+    consoleGreetingAudioSeenRef.current = false;
+    candidateAnswerEnabledRef.current = false;
+    candidateSpeakingRef.current = false;
+    candidateLocalSpeakingRef.current = false;
+    sessionReadyRef.current = false;
+    setAvatarConnected(false);
+
+    stopAudioStreaming();
+    stopRemoteAudioMonitor();
+
+    // Detach first so their close events are ignored.
+    const ws = wsRef.current;
+    const pc = pcRef.current;
+    wsRef.current = null;
+    pcRef.current = null;
+    remoteStreamRef.current = null;
+    ws?.close();
+    pc?.close();
+  }, [stopAudioStreaming, stopRemoteAudioMonitor]);
+
   const initNavTalkSession =
     useCallback(async () => {
       cancelledRef.current =
         false;
+      const generation = ++connectionGenRef.current;
 
       openingSentRef.current =
         false;
@@ -3463,6 +3553,7 @@ After saying it, stop and wait for the candidate's answer.`,
           await fetchNavTalkWsUrl(
             navtalkSessionId
           );
+        if (generation !== connectionGenRef.current) return;
         wsUrl = connection.wsUrl;
         if (connection.avatarName) {
           avatarNameRef.current = connection.avatarName;
@@ -3474,7 +3565,8 @@ After saying it, stop and wait for the candidate's answer.`,
         );
       } catch (error) {
         if (
-          cancelledRef.current
+          cancelledRef.current ||
+          generation !== connectionGenRef.current
         ) {
           return;
         }
@@ -3483,6 +3575,12 @@ After saying it, stop and wait for the candidate's answer.`,
           "Failed to fetch NavTalk connection URL:",
           error
         );
+
+        // Network failures are retried instead of ending the session.
+        if (connectionLostRef.current || !navigator.onLine || error instanceof TypeError) {
+          handleConnectionLost();
+          return;
+        }
 
         setDisconnectedReason(
           error?.message ||
@@ -3536,7 +3634,8 @@ After saying it, stop and wait for the candidate's answer.`,
       ws.onmessage =
         async (messageEvent) => {
           if (
-            cancelledRef.current
+            cancelledRef.current ||
+            wsRef.current !== ws
           ) {
             return;
           }
@@ -3816,13 +3915,33 @@ After saying it, stop and wait for the candidate's answer.`,
                   "NavTalk realtime input is READY; applying Gemini roadmap prompt."
                 );
 
-                const configured = sendNavTalkConfig(navtalkAiPrompt);
+                const resuming = resumingRef.current;
+                const transcript = conversationHistoryRef.current
+                  .map((t) => `${t.speaker}: ${t.text}`)
+                  .join("\n");
+                const configured = sendNavTalkConfig(
+                  resuming
+                    ? `${navtalkAiPrompt}
+
+[RESUMED SESSION]
+The connection dropped mid-interview. Do not greet again or restart. Do not repeat completed questions. Continue the roadmap from this question: "${resumeQuestionRef.current}"
+Conversation so far:
+${transcript}`
+                    : navtalkAiPrompt
+                );
 
                 if (configured) {
                   openingSentRef.current = true;
                   realtimePromptReadyRef.current = true;
-                  currentQuestionRef.current = openingQuestion;
-                  setCurrentQuestion(openingQuestion);
+                  const questionNow = resuming
+                    ? resumeQuestionRef.current
+                    : openingQuestion;
+                  currentQuestionRef.current = questionNow;
+                  setCurrentQuestion(questionNow);
+
+                  connectionLostRef.current = false;
+                  setConnectionLost(false);
+                  attemptCountRef.current = 0;
 
                   console.log(
                     CLIENT_SPEAKS_OPENING
@@ -4445,10 +4564,12 @@ After saying it, stop and wait for the candidate's answer.`,
           `NavTalk WebSocket closed: ${event.code} ${event.reason || ""}`
         );
 
-        if (
-          !cancelledRef.current &&
-          !disconnectedReason
-        ) {
+        if (cancelledRef.current || wsRef.current !== ws) return;
+
+        // 1006 = the connection dropped without a proper close.
+        if (event.code === 1006 || !navigator.onLine) {
+          handleConnectionLost();
+        } else {
           setDisconnectedReason(
             `NavTalk session disconnected (Code ${event.code}).`
           );
@@ -4477,7 +4598,7 @@ After saying it, stop and wait for the candidate's answer.`,
       syncCandidateSpeaking,
       enqueueTranscript,
       flushCandidateAnswer,
-      disconnectedReason,
+      handleConnectionLost,
     ]);
 
   useEffect(() => {
@@ -4579,12 +4700,17 @@ After saying it, stop and wait for the candidate's answer.`,
     navtalkSessionId,
   ]);
 
+  // Declared before the connection effect so the ref is always current.
+  useEffect(() => {
+    initNavTalkSessionRef.current = initNavTalkSession;
+  }, [initNavTalkSession]);
+
   useEffect(() => {
     if (!connectionInitiated) {
       return;
     }
 
-    initNavTalkSession();
+    initNavTalkSessionRef.current();
 
     return () => {
       cancelledRef.current =
@@ -4656,7 +4782,7 @@ After saying it, stop and wait for the candidate's answer.`,
     };
   }, [
     connectionInitiated,
-    initNavTalkSession,
+    connectionAttempt,
     clearSilenceTimer,
     stopAudioStreaming,
   ]);
@@ -4749,6 +4875,51 @@ After saying it, stop and wait for the candidate's answer.`,
       cvRequestInFlightRef.current = false;
     };
   }, [camActive, navtalkSessionId, sessionStarted]);
+
+  useEffect(() => {
+    if (!connectionInitiated || isFinishing) return;
+    window.addEventListener("offline", handleConnectionLost);
+    return () => window.removeEventListener("offline", handleConnectionLost);
+  }, [connectionInitiated, isFinishing, handleConnectionLost]);
+
+  // While disconnected, try again as soon as the network is back.
+  useEffect(() => {
+    if (!connectionLost || isFinishing || disconnectedReason) return;
+
+    const retry = () => {
+      if (!navigator.onLine) return;
+      // Give the current attempt time to finish.
+      if (Date.now() - lastAttemptAtRef.current < 15000) return;
+
+      // The interview already reached its closing: just finish it.
+      if (closingPendingRef.current || interviewEndedRef.current) {
+        autoEndInterviewRef.current();
+        return;
+      }
+
+      if (attemptCountRef.current >= 8) {
+        setDisconnectedReason("Could not reconnect to the interview.");
+        return;
+      }
+
+      attemptCountRef.current += 1;
+      lastAttemptAtRef.current = Date.now();
+      setConnectionAttempt((n) => n + 1);
+    };
+
+    const onOnline = () => {
+      lastAttemptAtRef.current = 0;
+      retry();
+    };
+
+    window.addEventListener("online", onOnline);
+    const interval = setInterval(retry, 3000);
+
+    return () => {
+      window.removeEventListener("online", onOnline);
+      clearInterval(interval);
+    };
+  }, [connectionLost, isFinishing, disconnectedReason]);
 
   const handleConfirmEnd = async () => {
     if (finalizationStartedRef.current) return;
@@ -4966,6 +5137,24 @@ After saying it, stop and wait for the candidate's answer.`,
                   >
                     Retry Results
                   </button>
+                </div>
+              </div>
+            )}
+
+            {connectionLost && !disconnectedReason && !finalizationError && (
+              <div
+                role="status"
+                className="absolute inset-0 z-[110] bg-black/80 backdrop-blur-md flex items-center justify-center p-6 text-center"
+              >
+                <div className="bg-white rounded-2xl p-8 max-w-md w-full shadow-2xl border border-gray-200">
+                  <AlertCircle className="w-16 h-16 text-[#862334] mx-auto mb-4" />
+                  <h3 className="text-xl font-black text-black mb-2">
+                    Connection lost
+                  </h3>
+                  <p className="text-sm text-gray-600">
+                    Check your Wi-Fi. Your interview will reconnect and
+                    continue from the current question.
+                  </p>
                 </div>
               </div>
             )}
